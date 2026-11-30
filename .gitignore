@@ -1,6 +1,34 @@
-composer.phar
+/composer.phar
 /vendor/
+/.phpunit.cache/
+/.phpunit.result.cache
+/.phpstan.cache/
+/.php-cs-fixer.cache
+/coverage/
+/dist/
+/build/
+/.venv/
+__pycache__/
+*.pyc
 
-# Commit your application's lock file https://getcomposer.org/doc/01-basic-usage.md#commit-your-composer-lock-file-to-version-control
-# You may choose to ignore a library lock file http://getcomposer.org/doc/02-libraries.md#lock-file
-# composer.lock
+# Local agent and editor state
+AGENTS.md
+AGENTS.override.md
+.codex/
+.agents/
+.agent/
+.vscode/
+.idea/
+*.code-workspace
+memory.jsonl
+.memory/
+
+# Local credentials, connectivity and evidence
+.env
+.env.*
+auth.json
+*.pem
+*.key
+*.log
+/local/
+/evidence/

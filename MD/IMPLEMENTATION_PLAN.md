@@ -1,0 +1,101 @@
+# PHP SDK implementation plan
+
+## Status and source
+
+PHP-00 is prepared for independent review. PHP-01 through PHP-12 are planned. Gate A covers the Direct client and Gate B covers optional durable delivery. Each gate has separate acceptance and release decisions.
+
+The public CORE baseline is API 1.0.0, 55 operations on 51 paths and 14 logical SDK modules. The published OpenAPI was checked on 30 November 2026 against SHA-256 `d77c47d69b3bc81b1e169265e12b0d3304e8cef40865b2f0f90432242326e127`. Use the neutral bundle, policy, fixture bytes and standalone verification tooling from the accepted JavaScript source at `2e7765abd7c7acc9a70d558ba9fc7eeb2796d943`. Its durable v1 compatibility identity `55486627750498566b07bfb09941ffaea5772fe06657879ce6793c86f8d0502e` is separate. PHP verifies and accepts its own packages and hosted behavior. [Published OpenAPI](https://vat-engine.app/openapi.yaml) · [Approved bundle](https://github.com/VAT-Engine/sdk-js/tree/2e7765abd7c7acc9a70d558ba9fc7eeb2796d943/contract) · [JS plan and evidence](https://github.com/VAT-Engine/sdk-js/blob/2e7765abd7c7acc9a70d558ba9fc7eeb2796d943/MD/IMPLEMENTATION_PLAN.md)
+
+The PHP SDK start supersedes the earlier deferral. Existing classification mapping, the automatic resolver and informational VAT treatment are available within applicable CORE capabilities. Governed confirmation, formal legal assurance, authority-backed actions and unfinished commerce integrations are outside these gates. Keep source information, conditional previews, operational calculations, committed supplies and filing readiness distinct. SDKs preserve backend decisions and business restrictions. Track newly discovered backend limitations separately and gate the SDK only where a limitation affects the pinned contract or required acceptance.
+
+## Common verification and review
+
+- Every milestone records the source revision, exact pins, affected behavior, test results and outstanding dependencies. Independent review examines the exact tree, CI and reproducible evidence before acceptance. Stop at each owner's authorization boundary. Start PHP-01 once PHP-00 is approved.
+- SDK development and CI use published artifacts and synthetic fixtures. Public source, dist and clean consumers function without another repository, credentials, or live backend access. Test hosted writes on separately approved, isolated QA identities and environments. Keep credentials and operational evidence private.
+- Propose PHPUnit 12.5 for the PHP 8.3 floor, PHPStan 2.x and a focused PHP-CS-Fixer or PHPCS configuration. Use locked dev tooling, lint, `composer validate --strict`, `composer audit`, `check-platform-reqs`, and static security analysis with an available PHP-aware tool such as Psalm taint analysis or Semgrep. Review the maintenance and PHP 8.6 support of exact tool versions in PHP-02. Run advisories separately from the deterministic offline contract checks. Review relevant findings and keep package scripts and plugins disabled unless explicitly required and approved. [PHPUnit supported versions](https://phpunit.de/supported-versions.html) · [Composer audit](https://getcomposer.org/doc/03-cli.md#audit)
+- Use read-only, SHA-pinned CI actions and Linux PHP 8.3, 8.4, 8.5 and 8.6 cells after PHP-02. Check generated parity from a clean checkout, oldest/current dependency profiles, strict PHP typing at caller boundaries, consumer installs, arm64 and the unsupported-platform guard. Keep release permissions outside PR workflows. Use separate package jobs and immutable identities, with CI artifacts checked for plausible secrets, allowed file lists and source/dist consistency.
+- Unit tests use test doubles at defined boundaries. Local HTTP and PostgreSQL qualification exercise real bytes, locks, process restarts and outage behavior. Distinguish charged attempts, transport invocations and observed requests. Use barriers, controlled fault injection and bounded deadlines rather than assuming exact wall-clock scheduling. Preserve original failures, sorted snapshots and relevant checksums. Treat a later pass as separate evidence.
+
+## Gate A · Direct SDK
+
+### PHP-00 · Planning and context foundation
+
+Confirm the SDK clone, immutable public CORE digest, compatible PHP/Composer options, one-source distribution alternatives and scope. Provide the public plan, sanitized requirements, README, MIT license, contribution and security guidance and ignore rules. Stage canonical private instructions and a local ignored copy. Record proposed decisions with the review PRs and existing project tracker.
+
+**Exit.** verify document links, the upstream pin and operation inventory, clean Git source export, and local instructions that are ignored and untracked. Review runtime/Packagist conclusions and the private disclosure boundary independently. Owner accepts PHP-00 before PHP-01.
+
+**Preparation evidence.** Published OpenAPI bytes matched the accepted JavaScript bundle. Offline verification covered 55 operations, 964 local references, 23 cases, 35 exchanges and 14 supply-reference cases. All 13 neutral tooling tests passed. Disposable Linux x86-64 PHP 8.3.37, 8.4.28, 8.5.13 and 8.6.0 processes reported `PHP_INT_SIZE=8`, JSON, PCRE and hash support. Native JSON round-tripped both int64 bounds and `9007199254740993` exactly. The probe confirmed the overflowing-number/quoted-string ambiguity of `JSON_BIGINT_AS_STRING`, malformed UTF-8 rejection and UTF-8 byte measurement. Composer 2.11.3 validated a disposable platform-only manifest and reported `php-64bit` and the proposed core extensions. SDK consumer, framework and hosted acceptance belong to the implementation milestones.
+
+### PHP-01 · Contract and shared conformance corpus
+
+Depends on PHP-00. Import and verify the neutral approved OpenAPI, catalog, allowlist, reviewed access/replay policy, synthetic exchanges and payloads. Keep language-specific PHP method mapping separate from the shared bundle and defer public method decisions to PHP-05. Make offline verification fail on missing operations, digest or media drift, broken references, fixture corruption and unapproved contract changes. Use 55 method/path identities, including operations without operation IDs.
+
+**Exit.** offline verifier and negative regressions pass from a clean checkout, repeat assembly is byte-identical, and an independent reviewer matches catalog/policy and fixture counts and source digests.
+
+### PHP-02 · Composer foundation and technical decisions
+
+Depends on PHP-01 and owner decisions on [architecture](ARCHITECTURE.md). Establish the Direct manifest, PSR-4 namespaces, dev lock, deterministic generator and bounded schema-aware wire codec. Review explicit int64 and DTO presence semantics, proposed PSR dependencies, and consumer dependency solver behavior. Keep the Direct archive free of Durable and database requirements.
+
+**Exit.** clean regeneration, exact integer and DTO tests, Composer checks and content allowlist pass across the selected PHP matrix. Independently install the proposed archive and review public APIs, 64-bit rejection and dependency constraints before approval.
+
+### PHP-03 · Shared HTTP transport
+
+Depends on PHP-02. Implement the one-attempt transport seam with verified TLS, unambiguous HTTPS origin resolution, redirect rejection, deadline/cancellation semantics, bounded streams, structured/redacted failures, response metadata and byte-preserving downloads. Qualify the selected reference implementation and a representative application-provided adapter.
+
+**Exit.** controlled HTTP/TLS tests cover status/media/malformed and incomplete errors, stalled connections/body, deadline, cancellation, redirects, credential isolation and exact bytes. Independent review verifies adapter-specific guarantees and the packed runtime paths.
+
+### PHP-04 · Authentication, context and resilience
+
+Depends on PHP-03. Implement documented API scopes/environments, opt-in strict enrollment from independent trusted records, preflight and server assertion, same-context rotation, operation-specific replay, bounded jitter/Retry-After, breaker isolation and typed unknown outcomes. Keep credentials, body, destination and total deadline immutable within each logical attempt series. Preserve caller-controlled registration and polling and separate zero-dispatch SDK evidence from server-side zero-persistence evidence.
+
+**Exit.** conformance and fault tests verify spent budgets, fail-closed paths, no sensitive diagnostics, and unchanged replay identities. Independently verify the retry mapping and record hosted strict-context acceptance as a PHP-07 dependency.
+
+### PHP-05 · Complete CORE modules
+
+Depends on PHP-04 and reviewed ergonomics. Implement all 55 explicit typed methods in 14 modules, exact paths, headers, token formats, authentication and semantics, including backend-compatible supply reference normalization and byte validation. Distinguish informational, persisted, committed and filing states. Reuse shared session and transport mechanisms and leave VAT and filing decisions with the API.
+
+**Exit.** matrix exercises each method's declared request shape, status/media and relevant errors. Shared numeric, scope and reference fixtures pass. Independent operation parity and API review covers no missing operations, generated artifacts and package exports.
+
+### PHP-06 · Pagination, exports and developer experience
+
+Depends on PHP-05. Add lazy, typed iterator support for all cursor operations. Bind filters/context/credential to the iterator, reject continuation after incompatible rotation, and detect non-progressing cursors. Support bounded CSV, structured JSON and immutable artifact downloads with exact digest verification and safe filenames. Add concise usage examples and sanitized context/retry diagnostics.
+
+**Exit.** controlled tests prove operation-specific termination, no account crossing, cancellation, exact bytes and bounded memory. Independent clean consumer reviews installation, navigation, IDE types and practical scenarios.
+
+### PHP-07 · Gate A acceptance and release candidate
+
+Depends on PHP-06 and exact approved public CORE plus authorized isolated hosted evidence. Qualify a reproducible Composer archive with availability/recovery, concurrency, retries, financial precision and disclosure review. Exercise strict-client zero dispatch and server assertion zero business persistence independently with read-only observation, positive CORE controls and credential rotation. Keep hosted logs private and verify exact SDK/backend/contract and archive identities.
+
+**Exit.** all mandatory matrix cells and owner-authorized hosted acceptance pass. Independent application verification and owner acceptance tie to exact artifact digests. Publication has its own authorization.
+
+## Gate B · Durable Delivery
+
+### PHP-08 · Architecture and shared fixtures
+
+Depends on approved Gate A baseline and separate authorization. Evaluate PostgreSQL, SQLite and Redis against durable capture, transactional outbox, locking, authoritative claims, retention and recovery. Design versioned intent/frozen bytes, immutable correction series, trusted binding and credential references, attempt and receipt proofs, replay ownership, migration/quarantine and an approved CORE-only pilot. Define replay defaults and fail closed for unknown outcomes.
+
+**Exit.** versioned conformance and fault fixtures cover concurrent enqueue, identity and dependency conflicts, lost acknowledgements, normalization, restart and upgrades. Independently review adapter guarantee evidence, execution budgets, retention and cross-language compatibility criteria before implementation.
+
+### PHP-09 · Persistent storage and idempotent enqueue
+
+Depends on PHP-08 ADRs. Implement isolated package and storage foundations, versioned schema and atomic dedupe, immutable original-sale and series integrity, trusted enrollment, exact intent and application-owned transactions. Recover committed-but-unacknowledged enqueue and retain comparison identities and dependency facts. Provide an outbox example with transaction-time facts and no memory substitute.
+
+**Exit.** real PostgreSQL integration verifies capacity, conflicting same revision, restart, transaction rollback, local commit loss, dependency isolation and no POST during enqueue. Independent review covers migrations, lock order, archives and fixtures.
+
+### PHP-10 · Worker, retries and dependencies
+
+Depends on PHP-09. Implement explicit start/drain, concurrency, renewable fenced leases, per-attempt context and credential verification, single-use reconciled dispatch permits, frozen wire bytes, persisted scheduling with one retry owner and bounded backoff. Preserve atomic validated receipts and linked refunds. Keep automatic ambiguous replay disabled by default and use reviewed synthetic policy for lost-response, duplicate and dependent-correction tests.
+
+**Exit.** PostgreSQL and HTTPS fault tests cover permit commit loss, stale ownership, crash, wrong context, receipt corruption, terminal versus transient retry, and independent-family progress. Independent review verifies budgets and zero unauthorized dispatch.
+
+### PHP-11 · Failure, upgrades and operations
+
+Depends on PHP-10. Implement auditable attention/manual retry, bounded queue statistics and oldest age, integrity-bound compacted metadata, dedupe and receipt retention, quarantine and admission holds. Qualify A-to-B packed upgrade with exact frozen bytes and dependent refund, supported rollback/recovery, migration interruption and backup/restore with generation fencing. Keep destructive cleanup behind separate decisions.
+
+**Exit.** real PostgreSQL tests demonstrate corrupt-state isolation, retained uniqueness, stale-worker rejection, post-restore reconciliation and previous-package replay compatibility. Review exact archives, failure evidence, backup/recovery steps and unsupported modes independently.
+
+### PHP-12 · Gate B acceptance and release preparation
+
+Depends on PHP-11 and separately authorized hosted pilot. Complete requirement-to-evidence matrix against independently installed Direct/Durable/adapter candidates and authorized isolated CORE environments. Test rotated credentials, context rejection zero effects, outages, lost local and remote acknowledgement, duplicate receipt, dependent refund, financial and reporting effects and supported operational topology. A deployment-specific replay policy needs independent evidence and explicit approval. Keep package provenance, private observations and reproducible dist hashes tied to exact revisions.
+
+**Exit.** mandatory local and authorized hosted evidence reviewed independently. Owner approves exact artifacts and scope. Document no guaranteed backend replay TTL, supported single-primary guarantees and filing authority limits. Public package registration and publication require separate approval.
