@@ -1,3 +1,12 @@
 # The contract and fixtures are verified against their original bytes.
 /contract/** -text
 /contract/fixtures/payloads/* whitespace=cr-at-eol
+
+# The VCS dist archive exposes the same Direct files as composer archive.
+/* export-ignore
+/src -export-ignore
+/composer.json -export-ignore
+/README.md -export-ignore
+/LICENSE -export-ignore
+/CHANGELOG.md -export-ignore
+/SECURITY.md -export-ignore
