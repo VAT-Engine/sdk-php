@@ -45,6 +45,10 @@ final readonly class Transport
             throw new TransportException($abort);
         }
         $this->assertQualified();
+        $abort = $invocation->abortReason();
+        if ($abort !== null) {
+            throw new TransportException($abort);
+        }
         try {
             $response = $this->adapter->send($request, $this->baseUrl, $invocation);
         } catch (TransportException $error) {

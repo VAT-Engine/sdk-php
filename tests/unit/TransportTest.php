@@ -428,6 +428,39 @@ final class TransportTest extends TestCase
         }
     }
 
+    public function testQualifiedAdapterCannotEnterAfterLastCancellationPoll(): void
+    {
+        $adapter = new class implements Adapter {
+            public bool $arm = false;
+            public bool $cancel = false;
+            public int $calls = 0;
+
+            public function isQualified(): bool
+            {
+                $this->cancel = $this->arm;
+
+                return true;
+            }
+
+            public function send(Request $request, BaseUrl $baseUrl, Invocation $invocation): Response
+            {
+                ++$this->calls;
+
+                return new Response(200, [], '');
+            }
+        };
+        $transport = new Transport(adapter: $adapter);
+        $adapter->arm = true;
+        try {
+            $transport->send(new Request('GET', '/health'), static fn (): bool => $adapter->cancel);
+            self::fail('Cancellation during adapter qualification did not stop dispatch.');
+        } catch (TransportException $error) {
+            self::assertSame(Failure::Cancelled, $error->failure);
+            self::assertFalse($error->adapterEntered);
+            self::assertSame(0, $adapter->calls);
+        }
+    }
+
     public function testUnqualifiedAdapterAndThrownDiagnosticsFailClosed(): void
     {
         $appAdapter = new class implements Adapter {

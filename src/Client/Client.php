@@ -19,6 +19,7 @@ use VatEngine\Sdk\Wire\WireException;
 final class Client
 {
     private const CONTEXT = 'GET /v1/auth/context';
+    private const MUTATION_REPLAY_NS = 30_000_000_000;
 
     private ?string $key = null;
     private readonly ResilienceOptions $options;
@@ -77,7 +78,8 @@ final class Client
         #[SensitiveParameter] Request $request,
         #[SensitiveParameter] ?Closure $isCancelled = null,
     ): Response {
-        $deadline = hrtime(true) + $this->options->timeoutMs * 1_000_000;
+        $started = hrtime(true);
+        $deadline = $started + $this->options->timeoutMs * 1_000_000;
         $policy = OperationPolicy::OPERATIONS[$operation] ?? null;
         if ($policy === null || !self::matches($operation, $request)) {
             throw new ClientException('invalid_operation');
@@ -86,6 +88,7 @@ final class Client
         $key = $usesKey ? ($this->key ?? throw new ClientException('credential_required')) : null;
         $binding = $usesKey ? $this->binding : null;
         $mutation = $policy['behavior'] === 'mutation';
+        $retryUntil = $mutation ? min($deadline, $started + self::MUTATION_REPLAY_NS) : $deadline;
         $headers = $request->headers();
         if (isset($headers['x-api-key']) || isset($headers['x-vat-expected-context'])) {
             throw new ClientException('managed_header');
@@ -140,8 +143,9 @@ final class Client
             );
             for ($attempt = 1;; ++$attempt) {
                 $retryable = false;
+                $attemptDeadline = $attempt === 1 ? $deadline : $retryUntil;
                 try {
-                    $this->ensureLive($deadline, $cancel);
+                    $this->ensureLive($attemptDeadline, $cancel);
                     $this->emit('attempt', $operation, $attempt);
                     if (!$circuit->current($ticket)) {
                         throw new ClientException('circuit_open');
@@ -149,7 +153,8 @@ final class Client
                     if ($binding !== null && $mutation && $this->bindingInvalid) {
                         throw new ClientException('context_invalidated');
                     }
-                    $response = $this->dispatch($frozen, $cancel, $deadline);
+                    $this->ensureLive($attemptDeadline, $cancel);
+                    $response = $this->dispatch($frozen, $cancel, $attemptDeadline);
                     $health = self::httpHealth($response);
                     $successful = $response->status >= 200 && $response->status < 300;
                     $reported = $response->header('x-vat-environment');
@@ -173,7 +178,7 @@ final class Client
                     $failure = HttpFailure::fromResponse($response, $frozen);
                     $uncertain = $uncertain || ($mutation && $possibleWrite);
                     $retryable = in_array($response->status, [408, 429, 502, 503, 504], true)
-                        && !in_array($failure->serverCode, ['auth_context_mismatch', 'auth_context_unavailable',
+                        && !in_array($failure->serverCode(), ['auth_context_mismatch', 'auth_context_unavailable',
                             'insufficient_scope', 'operational_key_required'], true);
                 } catch (TransportException $error) {
                     $health = self::transportHealth($error);
@@ -188,7 +193,7 @@ final class Client
                     throw self::terminal($failure, $uncertain);
                 }
                 try {
-                    $this->waitForRetry($failure, $attempt, $deadline, $cancel, $operation);
+                    $this->waitForRetry($failure, $attempt, $retryUntil, $cancel, $operation);
                 } catch (ClientException $error) {
                     throw self::terminal($error, $uncertain);
                 }
@@ -269,9 +274,9 @@ final class Client
         return $uncertain ? new ClientException(
             'unknown_outcome',
             $failure->status,
-            $failure->serverCode,
-            $failure->requestId,
-            $failure->retryAfterSeconds,
+            $failure->serverCode(),
+            $failure->requestId(),
+            $failure->retryAfterSeconds(),
             $failure->kind,
         ) : $failure;
     }
@@ -303,7 +308,7 @@ final class Client
         string $operation,
     ): void {
         $cap = min($this->options->maxDelayMs, $this->options->baseDelayMs * (1 << ($attempt - 1)));
-        $seconds = $failure->retryAfterSeconds ?? 0;
+        $seconds = $failure->retryAfterSeconds() ?? 0;
         if ($seconds > 120) {
             throw $failure;
         }

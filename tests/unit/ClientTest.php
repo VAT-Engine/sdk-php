@@ -31,6 +31,7 @@ final class ClientTest extends TestCase
     public static function setUpBeforeClass(): void
     {
         require_once __DIR__ . '/ClientTestAdapter.php';
+        require_once dirname(__DIR__) . '/support/replay-clock.php';
     }
 
     public function testDefaultSingleAttemptAndAllCatalogAuthenticationClasses(): void
@@ -157,8 +158,8 @@ final class ClientTest extends TestCase
         $client = new Client(self::transport($adapter), self::KEY, self::binding());
         $send = static fn () => $client->request('POST /v1/supplies', new Request('POST', '/v1/supplies'));
         $denied = $this->error('authorization', $send);
-        self::assertSame('auth_context_mismatch', $denied->serverCode);
-        self::assertSame(self::TRACE, $denied->requestId);
+        self::assertSame('auth_context_mismatch', $denied->serverCode());
+        self::assertSame(self::TRACE, $denied->requestId());
         $unknown = $this->error('unknown_outcome', $send);
         self::assertSame('context_mismatch', $unknown->lastFailure);
         $this->error('context_invalidated', $send);
@@ -242,15 +243,15 @@ final class ClientTest extends TestCase
             'POST /agent/auth/claim',
             new Request('POST', '/agent/auth/claim', body: $sensitive),
         ));
-        self::assertSame('authorization_pending', $pending->serverCode);
-        self::assertSame(2, $pending->retryAfterSeconds);
-        self::assertNull($pending->requestId);
+        self::assertSame('authorization_pending', $pending->serverCode());
+        self::assertSame(2, $pending->retryAfterSeconds());
+        self::assertNull($pending->requestId());
         self::assertStringNotContainsString($token, (string) $pending);
         $lost = $this->error('unknown_outcome', static fn () => $client->request(
             'POST /agent/auth',
             new Request('POST', '/agent/auth'),
         ));
-        self::assertNull($lost->serverCode);
+        self::assertSame(self::KEY, $lost->serverCode());
         self::assertStringNotContainsString(self::KEY, print_r($client, true) . (string) $lost);
         self::assertCount(2, $adapter->requests);
         self::assertSame([], $adapter->requests[0]->headers());
@@ -268,6 +269,126 @@ final class ClientTest extends TestCase
         self::assertCount(1, $adapter->requests);
     }
 
+    /** @return iterable<string, array{string, string, string}> */
+    public static function replayWindows(): iterable
+    {
+        $operations = [
+            'calculation' => ['calculate-pinned-retry', 'POST /v1/vat/calculate'],
+            'supply' => ['supply-replay', 'POST /v1/supplies'],
+        ];
+        foreach ($operations as $name => [$fixture, $operation]) {
+            $cases = [
+                'overlong wait', 'preflight cost', 'late diagnostic', 'late cancel poll', 'within window',
+                'short logical deadline', 'first dispatch after replay cutoff',
+            ];
+            foreach ($cases as $case) {
+                yield "$name $case" => [$fixture, $operation, $case];
+            }
+        }
+    }
+
+    #[DataProvider('replayWindows')]
+    public function testMutationReplayWindow(string $fixture, string $operation, string $case): void
+    {
+        $data = self::fixtureRequest($fixture);
+        $headers = $data['headers'];
+        unset($headers['X-API-Key']);
+        [$method, $path] = explode(' ', $operation, 2);
+        $body = $data['body'];
+        if ($fixture === 'supply-replay') {
+            $supply = json_decode($body, flags: JSON_THROW_ON_ERROR);
+            $supply->event->supplier_establishment_country = 'DE';
+            $supply->event->dispatch_country = 'DE';
+            $body = json_encode($supply, JSON_THROW_ON_ERROR);
+        }
+        $request = new Request($method, $path, $headers, $body);
+        $adapter = new ClientTestAdapter([
+            static function () use ($case): Response {
+                if ($case === 'preflight cost' || $case === 'first dispatch after replay cutoff') {
+                    $GLOBALS['vatEngineTestClockOffsetNs'] =
+                        $case === 'preflight cost' ? 29_000_000_000 : 31_000_000_000;
+                }
+
+                return self::context(Scope::Full);
+            },
+            new Response(
+                503,
+                match ($case) {
+                    'overlong wait' => ['retry-after' => ['31']],
+                    'preflight cost', 'short logical deadline' => ['retry-after' => ['2']],
+                    default => [],
+                },
+                '',
+            ),
+            new Response(200, [], '{"result":"duplicate"}'),
+        ]);
+        $lastAttempt = 0;
+        $client = new Client(
+            self::transport($adapter),
+            self::KEY,
+            self::binding(),
+            self::fast(timeout: $case === 'short logical deadline' ? 1000 : 60_000),
+            static function (array $event) use ($case, &$lastAttempt): void {
+                if ($event['phase'] === 'attempt' && $event['attempt'] === 2) {
+                    $lastAttempt = 2;
+                    if ($case === 'late diagnostic' || $case === 'within window') {
+                        $GLOBALS['vatEngineTestClockOffsetNs'] =
+                            $case === 'late diagnostic' ? 30_000_000_000 : 29_000_000_000;
+                    }
+                }
+            },
+        );
+        $cancel = static function () use ($case, &$lastAttempt): bool {
+            if ($case === 'late cancel poll' && $lastAttempt === 2) {
+                $GLOBALS['vatEngineTestClockOffsetNs'] = 30_000_000_000;
+            }
+
+            return false;
+        };
+        $send = static fn () => $client->request($operation, $request, $cancel);
+        try {
+            if ($case === 'within window') {
+                self::assertSame(200, $send()->status);
+                self::assertCount(3, $adapter->requests);
+                self::assertSame($adapter->requests[1], $adapter->requests[2]);
+            } else {
+                $error = $this->error('unknown_outcome', $send);
+                self::assertCount(2, $adapter->requests);
+                if (in_array($case, ['overlong wait', 'preflight cost', 'short logical deadline'], true)) {
+                    self::assertSame($case === 'overlong wait' ? 31 : 2, $error->retryAfterSeconds());
+                    self::assertSame(0, $lastAttempt);
+                } elseif ($case === 'first dispatch after replay cutoff') {
+                    self::assertSame('server_error', $error->lastFailure);
+                    self::assertSame(0, $lastAttempt);
+                } else {
+                    self::assertSame('deadline_exceeded', $error->lastFailure);
+                }
+            }
+        } finally {
+            unset($GLOBALS['vatEngineTestClockOffsetNs']);
+        }
+    }
+
+    public function testReadRetryMayStartAfterTheMutationReplayWindow(): void
+    {
+        $adapter = new ClientTestAdapter([new Response(503, [], ''), new Response(200, [], '{}')]);
+        $client = new Client(
+            self::transport($adapter),
+            resilience: self::fast(timeout: 60_000),
+            diagnostic: static function (array $event): void {
+                if ($event['phase'] === 'attempt' && $event['attempt'] === 2) {
+                    $GLOBALS['vatEngineTestClockOffsetNs'] = 31_000_000_000;
+                }
+            },
+        );
+        try {
+            self::assertSame(200, $client->request('GET /health', new Request('GET', '/health'))->status);
+            self::assertCount(2, $adapter->requests);
+        } finally {
+            unset($GLOBALS['vatEngineTestClockOffsetNs']);
+        }
+    }
+
     public function testRetryAfterRetainsDeadlineBudgetAndNeverRetriesEarly(): void
     {
         $future = gmdate('D, d M Y H:i:s', time() + 5) . ' GMT';
@@ -277,7 +398,7 @@ final class ClientTest extends TestCase
             'rate_limit',
             static fn () => $client->request('GET /health', new Request('GET', '/health')),
         );
-        self::assertGreaterThanOrEqual(2, $error->retryAfterSeconds);
+        self::assertGreaterThanOrEqual(2, $error->retryAfterSeconds());
         self::assertCount(1, $adapter->requests);
     }
 

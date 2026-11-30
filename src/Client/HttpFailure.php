@@ -12,16 +12,9 @@ use VatEngine\Sdk\Transport\Response;
 use VatEngine\Sdk\Wire\JsonDocument;
 use VatEngine\Sdk\Wire\WireException;
 
-/** @internal Extract an allowlisted error code and bounded, non-payload metadata. */
+/** @internal Extract a bounded server error identifier and response metadata. */
 final class HttpFailure
 {
-    private const CODES = [
-        'invalid_json', 'invalid_api_key', 'auth_context_mismatch', 'auth_context_unavailable',
-        'invalid_expected_context', 'insufficient_scope', 'operational_key_required',
-        'sandbox_filing_unavailable', 'authorization_pending', 'invalid_claim_token',
-        'idempotency_conflict', 'rate_limited',
-    ];
-
     public static function fromResponse(
         #[SensitiveParameter] Response $response,
         #[SensitiveParameter] Request $request,
@@ -31,8 +24,9 @@ final class HttpFailure
         if ($response->status >= 400 && strlen($response->body()) <= 16_384) {
             try {
                 $data = (new JsonDocument(16_384, 16))->decode($response->body());
-                if ($data instanceof \stdClass && in_array($data->error ?? null, self::CODES, true)) {
-                    $code = $data->error;
+                $value = $data instanceof \stdClass ? ($data->error ?? null) : null;
+                if (is_string($value) && preg_match('/\A[A-Za-z][A-Za-z0-9_.-]{0,127}\z/D', $value)) {
+                    $code = $value;
                 }
             } catch (WireException) {
                 // Incomplete or non-JSON errors still carry HTTP status and approved headers.

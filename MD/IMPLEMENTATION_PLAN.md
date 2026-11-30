@@ -68,6 +68,8 @@ Depends on PHP-03. Implement documented API scopes/environments, opt-in strict e
 
 **Candidate verification.** The generated operation policy covers the 55 pinned operations. Tests observe zero business dispatch on strict rejections and exact request reuse from the shared calculation and supply fixtures. The isolated DNS fault probe exhausts the process-wide ceiling across preflight, retries, cancellation and credential rotation. It verifies zero extra lookups at exhaustion and a real HTTPS recovery after the isolated worker exits. The qualified worker profile and supervisor duties are documented with the implementation. [PHP-04 architecture](ARCHITECTURE.md#php-04-authentication-context-and-resilience)
 
+**Independent review follow-up.** The mutation replay cutoff is independent of the configured logical deadline. The server error accessor preserves exact bounded codes from the pinned OpenAPI and corpus. The web-SAPI compatibility decision proposes a separate Gate A prerequisite and does not change the accepted CLI guard. [Web-SAPI proposal](WEB_SAPI_PROPOSAL.md)
+
 ### PHP-05 · Complete CORE modules
 
 Depends on PHP-04 and reviewed ergonomics. Implement all 55 explicit typed methods in 14 modules, exact paths, headers, token formats, authentication and semantics, including backend-compatible supply reference normalization and byte validation. Distinguish informational, persisted, committed and filing states. Reuse shared session and transport mechanisms and leave VAT and filing decisions with the API.
