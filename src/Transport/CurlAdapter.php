@@ -26,7 +26,7 @@ final readonly class CurlAdapter implements Adapter
 
     public function isQualified(): bool
     {
-        if (!extension_loaded('curl') || !defined('CURLOPT_PROTOCOLS_STR')) {
+        if (!extension_loaded('curl') || !defined('CURLOPT_QUICK_EXIT')) {
             return false;
         }
         $version = curl_version();
@@ -117,6 +117,8 @@ final readonly class CurlAdapter implements Adapter
             CURLOPT_HTTPAUTH => CURLAUTH_NONE,
             CURLOPT_HTTP_CONTENT_DECODING => false,
             CURLOPT_NOSIGNAL => true,
+            // A threaded resolver must not delay the caller while it finishes cleanup.
+            CURLOPT_QUICK_EXIT => true,
             CURLOPT_NOPROGRESS => false,
             CURLOPT_HTTPHEADER => $headers,
             CURLOPT_XFERINFOFUNCTION => static fn (): int => $collector->poll(),

@@ -13,7 +13,7 @@ final class TransportException extends RuntimeException
         public readonly bool $possiblyDispatched = false,
     ) {
         $message = $failure === Failure::CurlUnavailable
-            ? 'Reference adapter requires ext-curl, libcurl 7.85+, HTTPS and asynchronous DNS.'
+            ? 'Reference adapter requires ext-curl, libcurl 7.87+, HTTPS and asynchronous DNS.'
             : $failure->value;
         parent::__construct('VAT Engine HTTP transport: ' . $message);
     }
