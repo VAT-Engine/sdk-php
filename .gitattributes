@@ -1,0 +1,3 @@
+# The contract and fixtures are verified against their original bytes.
+/contract/** -text
+/contract/fixtures/payloads/* whitespace=cr-at-eol

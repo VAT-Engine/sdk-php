@@ -1,0 +1,21 @@
+{
+  "bundlePath": "contract",
+  "files": {
+    "REQUIREMENTS.md": "ef416eccd7e3a2f96f24e333fbf8badf30e666d2c40b428049b1cd9dfc9eaacb",
+    "allowlist.txt": "4ee9989ba121cc30f0dfce86a8619f06183a7a1e35c838e0f14fcd497bb21d83",
+    "durable/v1/cases.json": "b81dd12f1044f231c0829f21dd4284a82b37375e5cede0a794e44b46c27ff4b9",
+    "durable/v1/schema.json": "f5eaf4e2dc80bf93d96bcae1bdfdf5e03cdebc1a5465d937cafdc9fccc6cdcff",
+    "fixtures/README.md": "8dbc96e2d82afca39b664e7f2f2ee5a8922a2f033617a0aa1b351b95f80f6042",
+    "fixtures/cases.json": "a2753f4e952dba99d617b47232f52e318e780686acf6d73683c0dd5a36f330ef",
+    "fixtures/payloads/locked-export.json": "35d90d762ca3a4f9157b7344d344e3d0cce54c97ddaa97e686b600ac867b3bb7",
+    "fixtures/payloads/transactions.csv": "fc6c27e55415c2b166f7525e70c3fa8bea16976c07348a39c72e8153c1482746",
+    "manifest.json": "515e11a20d7b20fe8c62dbb7627de0d8bdf28cbc710a495a9034a42a7dc42c75",
+    "openapi.yaml": "d77c47d69b3bc81b1e169265e12b0d3304e8cef40865b2f0f90432242326e127",
+    "operations.json": "eb2d2f5593ba818b9f2996dc27725e294cce1a19743f2e885368913a4daa8b03",
+    "policy.json": "73f94e980840025d9282474b0cb4445eab379a405999f1cf1f9788717be07ac5",
+    "tools/requirements.txt": "d229223a1c3356d9fc9a625297e3f71ac878df81f0e9d79155cb3a0e0c0a9578",
+    "tools/test_durable_fixtures.py": "26e13bd31c01e50b488bbfbc6cfdd8b7146229e9f0d20115d805d9a42e95fe70"
+  },
+  "repository": "https://github.com/VAT-Engine/sdk-js",
+  "revision": "2e7765abd7c7acc9a70d558ba9fc7eeb2796d943"
+}

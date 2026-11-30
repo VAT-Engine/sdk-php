@@ -1,0 +1,281 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "VAT Engine durable committed supply fixtures v1",
+  "type": "object",
+  "required": ["formatVersion", "contractSha256", "operation", "bindings", "executionDefaults", "vectors", "referenceCases", "scenarios"],
+  "additionalProperties": false,
+  "properties": {
+    "formatVersion": { "const": 1 },
+    "contractSha256": { "$ref": "#/$defs/sha256" },
+    "openapiDocumentationSha256": { "$ref": "#/$defs/sha256" },
+    "operation": { "const": "POST /v1/supplies" },
+    "bindings": {
+      "type": "object",
+      "required": ["merchant-a", "tenant-b"],
+      "additionalProperties": false,
+      "properties": {
+        "merchant-a": { "$ref": "#/$defs/binding" },
+        "tenant-b": { "$ref": "#/$defs/binding" }
+      }
+    },
+    "executionDefaults": { "$ref": "#/$defs/executionDefaults" },
+    "vectors": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/vector" } },
+    "referenceCases": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/referenceCase" } },
+    "scenarios": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/scenario" } }
+  },
+  "$defs": {
+    "name": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "uuid": { "type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$" },
+    "count": { "type": "integer", "minimum": 0 },
+    "executionDefaults": {
+      "type": "object",
+      "required": ["jobAgeMs", "postPermits", "preflightStarts", "retryFloorMs", "backoffCapMs", "invocationMs",
+        "preflightMs", "permitReconcileMs", "leaseMs", "renewalMs", "leaseMarginMs", "concurrency",
+        "automaticAmbiguousReplay", "automaticIdentityPurge"],
+      "additionalProperties": false,
+      "properties": {
+        "jobAgeMs": { "type": "integer", "minimum": 1 },
+        "postPermits": { "type": "integer", "minimum": 1 },
+        "preflightStarts": { "type": "integer", "minimum": 1 },
+        "retryFloorMs": { "type": "integer", "minimum": 1 },
+        "backoffCapMs": { "type": "integer", "minimum": 1 },
+        "invocationMs": { "type": "integer", "minimum": 1 },
+        "preflightMs": { "type": "integer", "minimum": 1 },
+        "permitReconcileMs": { "type": "integer", "minimum": 1 },
+        "leaseMs": { "type": "integer", "minimum": 1 },
+        "renewalMs": { "type": "integer", "minimum": 1 },
+        "leaseMarginMs": { "type": "integer", "minimum": 1 },
+        "concurrency": { "type": "integer", "minimum": 1 },
+        "automaticAmbiguousReplay": { "const": false },
+        "automaticIdentityPurge": { "const": false }
+      }
+    },
+    "binding": {
+      "type": "object",
+      "required": ["baseUrl", "contextId", "environment"],
+      "additionalProperties": false,
+      "properties": {
+        "baseUrl": { "const": "https://sdk-fixture.invalid/qa" },
+        "contextId": { "type": "string", "pattern": "^ctx_[0-9a-f]{64}$" },
+        "environment": { "const": "production" }
+      }
+    },
+    "semanticHeaders": {
+      "type": "object",
+      "required": ["accept", "content-type", "x-vat-expected-context"],
+      "additionalProperties": false,
+      "properties": {
+        "accept": { "const": "application/json" },
+        "content-type": { "const": "application/json" },
+        "x-vat-expected-context": { "type": "string", "pattern": "^ctx_[0-9a-f]{64}$" }
+      }
+    },
+    "frozen": {
+      "type": "object",
+      "required": ["baseUrl", "method", "path", "query", "semanticHeaders", "bodyUtf8", "bodyLength", "bodySha256", "requestSha256"],
+      "additionalProperties": false,
+      "properties": {
+        "baseUrl": { "const": "https://sdk-fixture.invalid/qa" },
+        "method": { "const": "POST" },
+        "path": { "const": "/v1/supplies" },
+        "query": { "const": "" },
+        "semanticHeaders": { "$ref": "#/$defs/semanticHeaders" },
+        "bodyUtf8": { "type": "string", "minLength": 1 },
+        "bodyLength": { "type": "integer", "minimum": 1, "maximum": 65536 },
+        "bodySha256": { "$ref": "#/$defs/sha256" },
+        "requestSha256": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "receipt": {
+      "type": "object",
+      "required": ["status", "bodyUtf8"],
+      "additionalProperties": false,
+      "properties": {
+        "status": { "enum": [200, 201] },
+        "bodyUtf8": { "type": "string", "minLength": 1 }
+      }
+    },
+    "vector": {
+      "type": "object",
+      "required": ["id", "inputBodyUtf8", "normalizedBodyUtf8", "dependency", "intentSha256"],
+      "dependentRequired": { "frozen": ["responses"], "responses": ["frozen"] },
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/name" },
+        "inputBodyUtf8": { "type": "string", "minLength": 1 },
+        "normalizedBodyUtf8": { "type": "string", "minLength": 1 },
+        "dependency": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "required": ["saleJobId"],
+              "additionalProperties": false,
+              "properties": { "saleJobId": { "$ref": "#/$defs/name" } }
+            }
+          ]
+        },
+        "intentSha256": { "$ref": "#/$defs/sha256" },
+        "frozen": { "$ref": "#/$defs/frozen" },
+        "responses": {
+          "type": "object",
+          "required": ["accepted", "duplicate"],
+          "additionalProperties": false,
+          "properties": {
+            "accepted": { "$ref": "#/$defs/receipt" },
+            "duplicate": { "$ref": "#/$defs/receipt" }
+          }
+        }
+      }
+    },
+    "referenceInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "enum": ["text", "repeat", "absent", "null", "utf8_hex", "utf16_units"] },
+        "text": { "type": "string" },
+        "unit": { "type": "string", "minLength": 1, "maxLength": 1 },
+        "count": { "type": "integer", "minimum": 1, "maximum": 161 },
+        "prefix": { "type": "string" },
+        "suffix": { "type": "string" },
+        "hex": { "type": "string", "pattern": "^(?:[0-9a-f]{2})+$" },
+        "units": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^[0-9A-F]{4}$" } }
+      },
+      "required": ["kind"],
+      "oneOf": [
+        { "properties": { "kind": { "const": "text" } }, "required": ["text"], "maxProperties": 2 },
+        { "properties": { "kind": { "const": "repeat" } }, "required": ["unit", "count"],
+          "propertyNames": { "enum": ["kind", "unit", "count", "prefix", "suffix"] } },
+        { "properties": { "kind": { "enum": ["absent", "null"] } }, "maxProperties": 1 },
+        { "properties": { "kind": { "const": "utf8_hex" } }, "required": ["hex"], "maxProperties": 2 },
+        { "properties": { "kind": { "const": "utf16_units" } }, "required": ["units"], "maxProperties": 2 }
+      ]
+    },
+    "referenceCase": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "fields", "input", "expect"],
+      "properties": {
+        "id": { "$ref": "#/$defs/name" },
+        "fields": {
+          "type": "array", "minItems": 1, "uniqueItems": true,
+          "items": { "enum": ["external_order_id", "external_line_id", "external_event_id"] }
+        },
+        "eventType": { "const": "sale" },
+        "input": { "$ref": "#/$defs/referenceInput" },
+        "expect": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["outcome"],
+          "properties": {
+            "outcome": { "enum": ["value", "absent", "invalid"] },
+            "normalized": { "type": "string" },
+            "utf8Bytes": { "type": "integer", "minimum": 1, "maximum": 160 }
+          },
+          "if": { "properties": { "outcome": { "const": "value" } } },
+          "then": { "required": ["normalized", "utf8Bytes"] },
+          "else": { "maxProperties": 1 }
+        }
+      }
+    },
+    "scenario": {
+      "type": "object",
+      "required": ["id", "purpose", "policy", "steps"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/name" },
+        "purpose": { "type": "string", "minLength": 1 },
+        "policy": { "enum": ["default-fail-closed", "fixture-continuation"] },
+        "steps": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/step" } }
+      }
+    },
+    "args": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "vector": { "$ref": "#/$defs/name" },
+        "vectors": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "$ref": "#/$defs/name" } },
+        "asJob": { "$ref": "#/$defs/name" },
+        "aliases": { "type": "array", "minItems": 2, "maxItems": 2, "uniqueItems": true, "items": { "$ref": "#/$defs/name" } },
+        "binding": { "enum": ["merchant-a", "tenant-b"] },
+        "job": { "$ref": "#/$defs/name" },
+        "worker": { "enum": ["a", "b"] },
+        "attempt": { "$ref": "#/$defs/name" },
+        "available": { "type": "boolean" },
+        "firstCommits": { "type": "boolean" },
+        "confirmedReconciliation": { "type": "boolean" },
+        "decision": { "enum": ["commit", "rollback"] },
+        "milliseconds": { "type": "integer", "minimum": 1 },
+        "jobs": { "type": "integer", "minimum": 1 },
+        "readerVersion": { "enum": [1, 2] },
+        "newSerializer": { "enum": ["fixture-v1", "fixture-v2"] },
+        "supplierEstablishment": { "type": "string", "pattern": "^[A-Z]{2}$" },
+        "dispatch": { "type": "string", "pattern": "^[A-Z]{2}$" },
+        "fault": {
+          "enum": ["drop_commit_ack", "accepted", "duplicate", "preflight_unavailable",
+            "remote_commit_then_drop_response", "remote_commit_hold_response", "http_429_retry_after_120",
+            "http_409_locked", "wrong_account", "wrong_environment", "insufficient_scope", "wrong_destination",
+            "same_context_rotation", "server_assertion_mismatch", "unknown_envelope_version", "tampered_body",
+            "before_schema_commit", "permit_committed_ack_lost", "permit_rolled_back_ack_lost",
+            "permit_reconcile_lock_timeout"]
+        }
+      }
+    },
+    "expect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["result"],
+      "properties": {
+        "result": {
+          "enum": ["advanced", "capacity_exceeded", "changed", "compatible", "configured", "delivered",
+            "fault_injected", "frozen", "intent_committed", "intent_conflict", "leased", "local_outcome_unknown",
+            "migration_rolled_back", "needs_attention", "offline", "online", "ordering_conflict", "outcome_unknown",
+            "paused", "quarantined", "queued", "response_held", "restored", "retained_dependency", "retry_scheduled",
+            "rolled_back", "same_job", "stale_fence", "storage_unavailable", "unavailable", "unsupported_record",
+            "series_conflict", "permit_commit_unknown", "permit_confirmed", "permit_rolled_back", "permit_consumed",
+            "permit_expired", "compacted", "retained_identity",
+            "waiting_dependency", "waiting_predecessor"]
+        },
+        "jobs": { "$ref": "#/$defs/count" },
+        "posts": { "$ref": "#/$defs/count" },
+        "preflights": { "$ref": "#/$defs/count" },
+        "keyResolutions": { "$ref": "#/$defs/count" },
+        "remoteEffects": { "$ref": "#/$defs/count" },
+        "remoteJobs": { "$ref": "#/$defs/count" },
+        "remoteJobItems": { "$ref": "#/$defs/count" },
+        "localWrites": { "$ref": "#/$defs/count" },
+        "attempts": { "$ref": "#/$defs/count" },
+        "epoch": { "$ref": "#/$defs/count" },
+        "permits": { "$ref": "#/$defs/count" },
+        "loserGuardTouches": { "$ref": "#/$defs/count" },
+        "payloadBytes": { "$ref": "#/$defs/count" },
+        "identities": { "$ref": "#/$defs/count" },
+        "receipts": { "$ref": "#/$defs/count" },
+        "familyFrom": { "$ref": "#/$defs/name" },
+        "businessRows": { "$ref": "#/$defs/count" },
+        "outboxPending": { "$ref": "#/$defs/count" },
+        "frozenAs": { "$ref": "#/$defs/name" },
+        "retainedVector": { "$ref": "#/$defs/name" },
+        "sameJobAs": { "$ref": "#/$defs/name" },
+        "receiptId": { "$ref": "#/$defs/uuid" },
+        "originalSaleId": { "$ref": "#/$defs/uuid" }
+      }
+    },
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["action", "args", "expect"],
+      "properties": {
+        "action": {
+          "enum": ["advance_clock", "application_transaction", "begin_dispatch", "capacity", "claim",
+            "complete_held", "enqueue", "enqueue_race", "freeze", "merchant_outbox", "network", "operator_resume",
+            "profile_change", "record_fault", "relay", "restart", "restore", "retention_scan", "storage",
+            "upgrade", "worker_turn", "compact_payload", "reconcile_permit", "retry_permit", "send_permit"]
+        },
+        "args": { "$ref": "#/$defs/args" },
+        "expect": { "$ref": "#/$defs/expect" }
+      }
+    }
+  }
+}

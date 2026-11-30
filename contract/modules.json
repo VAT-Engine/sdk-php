@@ -1,0 +1,88 @@
+{
+  "formatVersion": 1,
+  "modules": {
+    "auth": [
+      "GET /v1/auth/context",
+      "POST /agent/auth",
+      "POST /agent/auth/claim"
+    ],
+    "classification": [
+      "GET /v1/classification-codes/{scheme}/{code}"
+    ],
+    "compliance": [
+      "GET /v1/compliance/threshold-status",
+      "GET /v1/vat/thresholds",
+      "POST /v1/vat/threshold-check"
+    ],
+    "customerVat": [
+      "GET /v1/information/customer-vat/article59c",
+      "GET /v1/information/customer-vat/attention",
+      "GET /v1/information/customer-vat/events",
+      "GET /v1/information/customer-vat/ioss",
+      "GET /v1/information/customer-vat/oss",
+      "GET /v1/information/customer-vat/rules",
+      "POST /v1/information/customer-vat/classification",
+      "POST /v1/information/customer-vat/oss-context",
+      "POST /v1/information/customer-vat/provisional-rate",
+      "POST /v1/information/customer-vat/reprocess",
+      "POST /v1/information/customer-vat/retire",
+      "POST /v1/information/customer-vat/select"
+    ],
+    "information": [
+      "GET /v1/information/vat",
+      "POST /v1/information/tax-class/resolve",
+      "POST /v1/information/vat/calculate"
+    ],
+    "registrations": [
+      "GET /v1/tax-registrations",
+      "PATCH /v1/tax-registrations/{id}",
+      "POST /v1/tax-registrations"
+    ],
+    "reports": [
+      "GET /v1/reports/country-vat-breakdown",
+      "GET /v1/reports/country-vat-breakdown/export",
+      "GET /v1/reports/filing-prep",
+      "GET /v1/reports/locked-return-periods/union-oss",
+      "GET /v1/reports/locked-return-periods/union-oss/exports/{exportID}",
+      "GET /v1/reports/multi-jurisdiction",
+      "GET /v1/reports/oss-accountant-report",
+      "GET /v1/reports/oss-quarterly-summary",
+      "GET /v1/reports/oss-quarterly-summary/export",
+      "POST /v1/reports/locked-return-periods/union-oss",
+      "POST /v1/reports/locked-return-periods/union-oss/filed"
+    ],
+    "sme": [
+      "GET /v1/vat/sme-thresholds",
+      "POST /v1/vat/sme-eligibility"
+    ],
+    "sources": [
+      "GET /v1/sources",
+      "GET /v1/sources/unknown",
+      "PATCH /v1/sources/{id}",
+      "POST /v1/sources"
+    ],
+    "supplies": [
+      "GET /v1/supplies",
+      "GET /v1/supplies/{id}",
+      "POST /v1/supplies"
+    ],
+    "system": [
+      "GET /health",
+      "GET /ready"
+    ],
+    "taxClasses": [
+      "GET /v1/tax-classes",
+      "GET /v1/tax-classes/{id}"
+    ],
+    "transactions": [
+      "GET /v1/transactions",
+      "GET /v1/transactions/aggregated",
+      "GET /v1/transactions/export",
+      "GET /v1/transactions/{id}"
+    ],
+    "vat": [
+      "GET /v1/vat/rates",
+      "POST /v1/vat/calculate"
+    ]
+  }
+}
