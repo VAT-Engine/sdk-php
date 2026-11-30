@@ -130,10 +130,19 @@ final class JsonDocument
 
     private function writeScalar(bool|float|int|string|null $value): void
     {
+        if (is_float($value)) {
+            if (!is_finite($value)) {
+                throw new WireException('Expected a finite JSON number.');
+            }
+            // Locale-independent round trip, unaffected by the application's serialize_precision.
+            $number = sprintf('%.17H', $value);
+            $this->append(strpbrk($number, '.Ee') === false ? $number . '.0' : $number);
+            return;
+        }
         if (is_string($value) && strlen($value) > $this->maxBytes - strlen($this->output)) {
             throw new WireException('JSON byte limit exceeded.');
         }
-        $this->append(json_encode($value, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION));
+        $this->append(json_encode($value, JSON_THROW_ON_ERROR));
     }
 
     private function append(string $chunk): void

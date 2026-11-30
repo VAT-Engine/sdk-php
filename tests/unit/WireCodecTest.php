@@ -114,6 +114,24 @@ final class WireCodecTest extends TestCase
         OSSReportExportTotals::fromWire($money);
     }
 
+    public function testNullableDoubleRoundTripsEvenWhenApplicationUsesLowSerializePrecision(): void
+    {
+        $codec = new WireCodec();
+        $schema = 'SmeEligibilityResponse';
+        $body = self::fixture('sme-decimal-null-and-omission')['exchanges'][1]['response']['body'];
+        $wire = $codec->decode($body, $schema);
+        self::assertInstanceOf(stdClass::class, $wire);
+        $before = ini_set('serialize_precision', '2');
+        self::assertIsString($before);
+        try {
+            $encoded = $codec->encode($wire, $schema);
+            self::assertSame(4.275, SmeEligibilityResponse::fromJson($encoded)->getEcbRateEur());
+            self::assertSame('2', ini_get('serialize_precision'));
+        } finally {
+            ini_set('serialize_precision', $before);
+        }
+    }
+
     public function testShapeDistinguishesListsAndObjects(): void
     {
         $input = self::fixture('auth-context-discovery')['exchanges'][0]['response']['body'];

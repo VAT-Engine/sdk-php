@@ -2,7 +2,7 @@
 
 ## Verify the foundation
 
-Use an x86-64 PHP 8.3–8.6 checkout of a security-patched point release. CI uses Composer 2.11.3. Install the pinned development dependencies and verify the wire models with the same commands as CI.
+Use a security-patched x86-64 PHP 8.3–8.6 runtime. CI uses Composer 2.11.3. Install the pinned development dependencies and verify the wire models with the same commands as CI.
 
 ```sh
 composer validate --strict

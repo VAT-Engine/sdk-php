@@ -48,7 +48,7 @@ jobs:
           fail-fast: true
       - run: bash scripts/install-composer.sh
       - run: |
-          php -r 'printf("PHP %s / %i-bit\n", PHP_VERSION, PHP_INT_SIZE * 8);'
+          php -r 'printf("PHP %s / %d-bit\n", PHP_VERSION, PHP_INT_SIZE * 8);'
           composer validate --strict
           composer install --prefer-dist --no-interaction --no-plugins --no-scripts
           composer check-platform-reqs

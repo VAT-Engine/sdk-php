@@ -76,6 +76,11 @@ def install(base, route, repository, revision, args, expected):
     shutil.copyfile(ROOT / "tests/consumer/smoke.php", consumer / "smoke.php")
     prefer = "--prefer-source" if route == "source" else "--prefer-dist"
     env = {**ENV, "COMPOSER_HOME": str(consumer / ".composer")}
+    if route == "source":
+        # Composer's no-network mode also refuses an uncached local Git source.
+        # Packagist is disabled and Git can use only the disposable file repository.
+        env.pop("COMPOSER_DISABLE_NETWORK")
+        env["GIT_ALLOW_PROTOCOL"] = "file"
     run(args.composer, "update", "--no-plugins", "--no-scripts", "--no-dev", "--no-audit",
         prefer, *profile, cwd=consumer, env=env)
     run(args.composer, "check-platform-reqs", "--no-dev", cwd=consumer, env=env)
