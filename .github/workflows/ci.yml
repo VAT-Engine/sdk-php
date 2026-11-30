@@ -58,8 +58,7 @@ jobs:
           php vendor/bin/phpcs
           php vendor/bin/phpstan analyse --no-progress
           php -d zend.exception_ignore_args=0 vendor/bin/phpunit
-          cc -Wall -Wextra -Werror -fPIC -shared tests/support/dns-stall.c -ldl -o "$RUNNER_TEMP/dns-stall.so"
-          LD_PRELOAD="$RUNNER_TEMP/dns-stall.so" php tests/support/dns-deadline.php
+          bash tests/support/check-dns-deadline.sh
 
   unsupported:
     name: Actual 32-bit PHP rejection

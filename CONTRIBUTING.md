@@ -17,9 +17,7 @@ php -d zend.exception_ignore_args=0 vendor/bin/phpunit
 On Linux, this probe exercises the libcurl threaded resolver with a synthetic three-second stall. It needs a C compiler and runs without contacting DNS.
 
 ```sh
-dns_probe=$(mktemp -d)
-cc -Wall -Wextra -Werror -fPIC -shared tests/support/dns-stall.c -ldl -o "$dns_probe/dns-stall.so"
-LD_PRELOAD="$dns_probe/dns-stall.so" php tests/support/dns-deadline.php
+bash tests/support/check-dns-deadline.sh
 ```
 
 With the [pinned Python dependencies](contract/tools/requirements.txt) installed, these commands run without backend or registry access.
