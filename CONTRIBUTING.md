@@ -1,5 +1,38 @@
 # Contributing
 
+## Verify the foundation
+
+Use an x86-64 PHP 8.3–8.6 checkout of a security-patched point release. CI uses Composer 2.11.3. Install the pinned development dependencies and verify the wire models with the same commands as CI.
+
+```sh
+composer validate --strict
+composer install --no-scripts --no-plugins
+composer check-platform-reqs
+composer audit --locked
+php vendor/bin/phpcs
+php vendor/bin/phpstan analyse --no-progress
+php vendor/bin/phpunit
+```
+
+With the [pinned Python dependencies](contract/tools/requirements.txt) installed, these commands run without backend or registry access.
+
+```sh
+python3 -B contract/tools/contract.py verify
+python3 -B -m unittest discover -s contract/tools -v
+python3 -B scripts/generate.py --check
+```
+
+Regenerate with `python3 -B scripts/generate.py` and review the diff. The contract, fixtures and generator are available in a Git clone. GitHub's VCS dist ZIP and Composer ZIP are deliberately limited to the Direct package.
+
+To qualify the package, download the GitHub VCS ZIP for the exact checkout commit via the GitHub API. Then use that ZIP and a clean source checkout for the three independent Composer installs. Use `minimum` on PHP 8.3 and `current` on PHP 8.6. The install phase is offline.
+
+```sh
+revision=$(git rev-parse HEAD)
+gh api "repos/VAT-Engine/sdk-php/zipball/$revision" > /tmp/sdk-php-vcs-dist.zip
+python3 -B scripts/check_distribution.py \
+  --revision "$revision" --profile minimum --vcs-zip /tmp/sdk-php-vcs-dist.zip
+```
+
 Use a separate branch and PR for each accepted milestone. Start with the [implementation plan](MD/IMPLEMENTATION_PLAN.md) and [shared requirements](MD/SHARED_REQUIREMENTS.md). Report the exact tested revision, commands and evidence still required in the PR. Changes to the CORE pin, operation policy or economic semantics require explicit review.
 
 PHP-00 contains documentation and repository hygiene. Run `git diff --check` and verify affected local links. PHP-01 and PHP-02 will add the offline contract verifier and Composer checks.

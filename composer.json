@@ -1,0 +1,53 @@
+{
+    "name": "vat-engine/sdk",
+    "description": "Direct PHP SDK for the VAT Engine public CORE API",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": ">=8.3 <8.7",
+        "php-64bit": ">=8.3 <8.7",
+        "ext-json": "*",
+        "ext-pcre": "*"
+    },
+    "require-dev": {
+        "phpstan/phpstan": "2.3.7",
+        "phpunit/phpunit": "12.5.45",
+        "squizlabs/php_codesniffer": "4.0.4"
+    },
+    "autoload": {
+        "psr-4": {
+            "VatEngine\\Sdk\\": "src/"
+        }
+    },
+    "config": {
+        "allow-plugins": false,
+        "platform": {
+            "php": "8.3.0",
+            "php-64bit": "8.3.0"
+        },
+        "sort-packages": true
+    },
+    "archive": {
+        "exclude": [
+            "*",
+            "!/src/",
+            "!/src/**",
+            "!/composer.json",
+            "!/README.md",
+            "!/LICENSE",
+            "!/CHANGELOG.md",
+            "!/SECURITY.md",
+            "AGENTS.md",
+            "AGENTS.override.md",
+            ".env*",
+            "*.key",
+            "*.pem",
+            "auth.json",
+            ".gitignore",
+            ".gitattributes",
+            "vendor",
+            "evidence",
+            ".codex"
+        ]
+    }
+}

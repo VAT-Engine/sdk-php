@@ -2,7 +2,7 @@
 
 ## Status and source
 
-PHP-00 is accepted. PHP-01 is prepared for independent review. PHP-02 through PHP-12 are planned. Gate A covers the Direct client and Gate B covers optional durable delivery. Each gate has separate acceptance and release decisions.
+PHP-00 and PHP-01 are accepted. PHP-02 is prepared for independent review. PHP-03 through PHP-12 are planned. Gate A covers the Direct client and Gate B covers optional durable delivery. Each gate has separate acceptance and release decisions.
 
 The public CORE baseline is API 1.0.0, 55 operations on 51 paths and 14 logical SDK modules. The published OpenAPI was checked on 30 November 2026 against SHA-256 `d77c47d69b3bc81b1e169265e12b0d3304e8cef40865b2f0f90432242326e127`. Use the neutral bundle, policy, fixture bytes and standalone verification tooling from the accepted JavaScript source at `2e7765abd7c7acc9a70d558ba9fc7eeb2796d943`. Its durable v1 compatibility identity `55486627750498566b07bfb09941ffaea5772fe06657879ce6793c86f8d0502e` is separate. PHP verifies and accepts its own packages and hosted behavior. [Published OpenAPI](https://vat-engine.app/openapi.yaml) · [Approved bundle](https://github.com/VAT-Engine/sdk-js/tree/2e7765abd7c7acc9a70d558ba9fc7eeb2796d943/contract) · [JS plan and evidence](https://github.com/VAT-Engine/sdk-js/blob/2e7765abd7c7acc9a70d558ba9fc7eeb2796d943/MD/IMPLEMENTATION_PLAN.md)
 
@@ -35,6 +35,8 @@ Depends on PHP-00. Import and verify the neutral approved OpenAPI, catalog, allo
 **Exit.** offline verifier and negative regressions pass from a clean checkout, repeat assembly is byte-identical, and an independent reviewer matches catalog/policy and fixture counts and source digests.
 
 **Verification evidence on 30 November 2026.** The downloaded OpenAPI matched the approved digest and upstream bytes. All 14 unchanged imported files and all 55 module assignments matched the reviewed source. The offline verifier checked 964 local references, 23 cases, 35 exchanges and 14 supply-reference cases. All 17 tooling tests passed with the six pinned Python dependencies, including the durable v1 static tests. A Git source archive in an isolated network namespace verified without repository history, private context or SDK dependencies. Two independent assemblies reproduced the same eight CORE files byte for byte. The contract bytes also matched with Git `core.autocrlf=true`. These checks qualify the imported corpus for review. PHP runtime conformance, Composer distribution and mixed-language storage interoperability have separate acceptance criteria. [Contract and verification procedure](../contract/README.md)
+
+**Acceptance on 30 November 2026.** The owner accepted independent review of PR #2 at `fa62bf53bc7715937fb9164c59bfe99b68a46481`. It merged into main at `00a3d46169f9552622f954f00932a8f27ed1279a` with the exact tree `f2186966756d6271d64e7a32bba41a2fc34958ae`. Both offline contract commands passed again from the merged source archive. [SDK PR #2](https://github.com/VAT-Engine/sdk-php/pull/2)
 
 ### PHP-02 · Composer foundation and technical decisions
 

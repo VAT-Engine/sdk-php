@@ -1,0 +1,114 @@
+name: Direct SDK CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  contract:
+    name: Offline contract and generation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -r contract/tools/requirements.txt
+      - run: |
+          python -B contract/tools/contract.py verify
+          python -B -m unittest discover -s contract/tools -v
+          python -B scripts/generate.py --check
+
+  php:
+    name: PHP ${{ matrix.php }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.3', '8.4', '8.5', '8.6']
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+          tools: none
+          extensions: mbstring, dom, xml, xmlwriter
+        env:
+          fail-fast: true
+      - run: bash scripts/install-composer.sh
+      - run: |
+          php -r 'printf("PHP %s / %i-bit\n", PHP_VERSION, PHP_INT_SIZE * 8);'
+          composer validate --strict
+          composer install --prefer-dist --no-interaction --no-plugins --no-scripts
+          composer check-platform-reqs
+          composer audit --locked
+      - run: |
+          find src tests -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+          php vendor/bin/phpcs
+          php vendor/bin/phpstan analyse --no-progress
+          php vendor/bin/phpunit
+
+  unsupported:
+    name: Actual 32-bit PHP rejection
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - run: bash scripts/install-composer.sh
+      - run: |
+          docker run --rm --platform linux/386 --network none \
+            --volume "${PWD}:/sdk:ro" --volume "$(command -v composer):/composer.phar:ro" \
+            --workdir /sdk php@sha256:248293da9d8d72217af29bdb0fee36a1bef8eca9a6be67c4286e02aa448e150c \
+            sh -ec '
+              php tests/consumer/unsupported.php
+              if php /composer.phar check-platform-reqs --lock --no-dev > /tmp/requirements 2>&1; then
+                cat /tmp/requirements
+                exit 1
+              fi
+              grep -E "php-64bit.*missing" /tmp/requirements
+            '
+
+  distribution:
+    name: Distribution / ${{ matrix.profile }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - php: '8.3'
+            profile: minimum
+          - php: '8.6'
+            profile: current
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Fetch GitHub VCS dist for the tested commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/$GITHUB_REPOSITORY/zipball/$GITHUB_SHA" > "$RUNNER_TEMP/vcs-dist.zip"
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+          tools: none
+        env:
+          fail-fast: true
+      - run: bash scripts/install-composer.sh
+      - run: |
+          python3 -B scripts/check_distribution.py \
+            --revision "$GITHUB_SHA" --profile "${{ matrix.profile }}" --vcs-zip "$RUNNER_TEMP/vcs-dist.zip"
