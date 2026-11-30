@@ -107,6 +107,7 @@ def install(base, route, repository, revision, args, expected):
     elif observed != expected.keys():
         raise ValueError("installed dist file list differs from the archive allowlist")
     run(args.php, "smoke.php", cwd=consumer)
+    run(args.php, str(ROOT / "tests/consumer/reference-https.php"), cwd=consumer)
     print(f"Verified {route} using the {args.profile} consumer profile", flush=True)
 
 

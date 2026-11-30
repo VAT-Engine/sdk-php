@@ -15,4 +15,4 @@ if [[ -f "$curl_extension" ]]; then
     preload="$preload:$curl_library"
 fi
 
-LD_PRELOAD="$preload" LD_BIND_NOW=1 php tests/support/dns-deadline.php
+LD_PRELOAD="$preload" LD_BIND_NOW=1 php tests/support/dns-deadline.php "$probe_dir"

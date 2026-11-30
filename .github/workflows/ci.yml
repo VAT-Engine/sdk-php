@@ -108,6 +108,7 @@ jobs:
           php-version: ${{ matrix.php }}
           coverage: none
           tools: none
+          extensions: curl, openssl
         env:
           fail-fast: true
       - run: bash scripts/install-composer.sh

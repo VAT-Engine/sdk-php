@@ -14,7 +14,7 @@ php vendor/bin/phpstan analyse --no-progress
 php -d zend.exception_ignore_args=0 vendor/bin/phpunit
 ```
 
-On Linux, this probe exercises the libcurl threaded resolver with a synthetic three-second stall. It needs a C compiler and runs without contacting DNS.
+On Linux, the lifecycle probe stalls and releases the threaded resolver in one PHP process. It logs monotonic return times, procfs resource snapshots and cleanup through verified loopback HTTPS recovery. It uses a C compiler and avoids real DNS traffic.
 
 ```sh
 bash tests/support/check-dns-deadline.sh
@@ -30,7 +30,7 @@ python3 -B scripts/generate.py --check
 
 Regenerate with `python3 -B scripts/generate.py` and review the diff. The contract, fixtures and generator are available in a Git clone. GitHub's VCS dist ZIP and Composer ZIP are deliberately limited to the Direct package.
 
-To qualify the package, download the GitHub VCS ZIP for the exact checkout commit via the GitHub API. Then use that ZIP and a clean source checkout for the three independent Composer installs. Use `minimum` on PHP 8.3 and `current` on PHP 8.6. The install phase is offline.
+To qualify the package, download the GitHub VCS ZIP for the exact checkout commit via the GitHub API. Then use that ZIP and a clean source checkout for the three independent Composer installs. Use `minimum` on PHP 8.3 and `current` on PHP 8.6. The install phase is offline. Each installed reference adapter makes one verified HTTPS call to a disposable loopback peer generated with OpenSSL.
 
 ```sh
 revision=$(git rev-parse HEAD)
