@@ -62,12 +62,34 @@ final class HttpFailure
             $id === null || !preg_match('/\A[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\z/iD', $id)
             || str_contains($request->body() ?? '', $id) || str_contains($response->body(), $id)
             || str_contains(rawurldecode($request->target()), $id)
-            || in_array($id, $request->headers(), true)
+            || self::containsCredential($request, $id)
         ) {
             $id = null;
         }
 
         return new ClientException($kind, $status, $code, $id, $retryAfter);
+    }
+
+    private static function containsCredential(
+        #[SensitiveParameter] Request $request,
+        #[SensitiveParameter] string $id,
+    ): bool {
+        foreach ($request->headers() as $value) {
+            if (str_contains($value, $id)) {
+                return true;
+            }
+        }
+        if (explode('?', rawurldecode($request->target()), 2)[0] !== '/agent/auth/claim') {
+            return false;
+        }
+        try {
+            $claim = (new JsonDocument(16_384, 16))->decode($request->body());
+        } catch (WireException) {
+            return true;
+        }
+
+        return !$claim instanceof \stdClass || !is_string($claim->claim_token ?? null)
+            || str_contains($claim->claim_token, $id);
     }
 
     private static function retryAfter(#[SensitiveParameter] string $value): ?int

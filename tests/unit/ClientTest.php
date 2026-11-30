@@ -228,7 +228,7 @@ final class ClientTest extends TestCase
     public function testClaimAndRegistrationAreCallerControlledAndDiagnosticsAreSanitized(): void
     {
         $token = '00112233-4455-4677-8899-000000000123';
-        $sensitive = '{"claim_token":"' . $token . '"}';
+        $sensitive = '{"claim_token":"\u0030' . substr($token, 1) . '"}';
         $adapter = new ClientTestAdapter([
             new Response(
                 409,
@@ -256,6 +256,16 @@ final class ClientTest extends TestCase
         self::assertSame([], $adapter->requests[0]->headers());
         $this->expectException(\LogicException::class);
         serialize($client);
+    }
+
+    public function testGenericMutationNeverRetriesEvenWhenTransientRetryIsEnabled(): void
+    {
+        $adapter = new ClientTestAdapter([new Response(503, [], '')]);
+        $client = new Client(self::transport($adapter), self::KEY, resilience: self::fast());
+        $operation = 'PATCH /v1/tax-registrations/{id}';
+        $request = new Request('PATCH', '/v1/tax-registrations/1', body: '{}');
+        $this->error('unknown_outcome', static fn () => $client->request($operation, $request));
+        self::assertCount(1, $adapter->requests);
     }
 
     public function testRetryAfterRetainsDeadlineBudgetAndNeverRetriesEarly(): void
