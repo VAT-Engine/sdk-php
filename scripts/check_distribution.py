@@ -15,13 +15,18 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = "vat-engine/sdk"
 ROOT_FILES = {"composer.json", "README.md", "LICENSE", "CHANGELOG.md", "SECURITY.md"}
-RUNTIME_FILES = {"src/Platform.php", "src/Generated/Schema.php"} | {
+RUNTIME_FILES = {"src/Platform.php", "src/Generated/Schema.php", "src/Generated/OperationPolicy.php"} | {
     f"src/Wire/{name}.php" for name in
     ("JsonDocument", "Model", "ResponseMode", "SchemaValidator", "WireCodec", "WireException")
 } | {
     f"src/Transport/{name}.php" for name in (
         "Adapter", "BaseUrl", "CurlAdapter", "Failure", "Invocation", "Options",
         "Request", "Response", "ResponseCollector", "Transport", "TransportException",
+    )
+} | {
+    f"src/Client/{name}.php" for name in (
+        "Circuit", "Client", "ClientException", "Environment", "HttpFailure",
+        "ReplayPolicy", "ResilienceOptions", "Scope", "TrustedBinding", "WorkerResolverBudget",
     )
 }
 ENV = {

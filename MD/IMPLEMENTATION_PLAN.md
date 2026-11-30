@@ -2,7 +2,7 @@
 
 ## Status and source
 
-PHP-00 through PHP-02 are accepted. PHP-03 is prepared for independent review. PHP-04 through PHP-12 are planned. Gate A covers the Direct client and Gate B covers optional durable delivery. Each gate has separate acceptance and release decisions.
+PHP-00 through PHP-03 are accepted. PHP-04 is prepared for independent review. PHP-05 through PHP-12 are planned. Gate A covers the Direct client and Gate B covers optional durable delivery. Each gate has separate acceptance and release decisions.
 
 The public CORE baseline is API 1.0.0, 55 operations on 51 paths and 14 logical SDK modules. The published OpenAPI was checked on 30 November 2026 against SHA-256 `d77c47d69b3bc81b1e169265e12b0d3304e8cef40865b2f0f90432242326e127`. Use the neutral bundle, policy, fixture bytes and standalone verification tooling from the accepted JavaScript source at `2e7765abd7c7acc9a70d558ba9fc7eeb2796d943`. Its durable v1 compatibility identity `55486627750498566b07bfb09941ffaea5772fe06657879ce6793c86f8d0502e` is separate. PHP verifies and accepts its own packages and hosted behavior. [Published OpenAPI](https://vat-engine.app/openapi.yaml) · [Approved bundle](https://github.com/VAT-Engine/sdk-js/tree/2e7765abd7c7acc9a70d558ba9fc7eeb2796d943/contract) · [JS plan and evidence](https://github.com/VAT-Engine/sdk-js/blob/2e7765abd7c7acc9a70d558ba9fc7eeb2796d943/MD/IMPLEMENTATION_PLAN.md)
 
@@ -58,11 +58,15 @@ Depends on PHP-02. Implement the one-attempt transport seam with verified TLS, u
 
 **Independent review follow-up.** The threaded DNS P2 and installed reference-adapter P3 have candidate evidence in PR #4 and remain open for reviewer acceptance. The proposed bounded worker profile applies before later retry work. [PHP-03 PR](https://github.com/VAT-Engine/sdk-php/pull/4)
 
+**Acceptance on 1 December 2026.** The owner accepted PR #4 and both follow-up findings on `26a05d1bd73a0021568111e4989b60ad379595f4`. Its merged main revision `7b29a853c43ea3566099417e368e2686e499e399` preserves tree `2bb64d3cdd53f511bf52871a01b708a360dfd1c5`. All eight merged-main checks passed. [PHP-03 PR](https://github.com/VAT-Engine/sdk-php/pull/4) · [Merged-main CI](https://github.com/VAT-Engine/sdk-php/actions/runs/46530891858)
+
 ### PHP-04 · Authentication, context and resilience
 
 Depends on PHP-03. Implement documented API scopes/environments, opt-in strict enrollment from independent trusted records, preflight and server assertion, same-context rotation, operation-specific replay, bounded jitter/Retry-After, breaker isolation and typed unknown outcomes. Keep credentials, body, destination and total deadline immutable within each logical attempt series. Preserve caller-controlled registration and polling and separate zero-dispatch SDK evidence from server-side zero-persistence evidence.
 
 **Exit.** conformance and fault tests verify spent budgets, fail-closed paths, no sensitive diagnostics, and unchanged replay identities. Independently verify the retry mapping and record hosted strict-context acceptance as a PHP-07 dependency.
+
+**Candidate verification.** The generated operation policy covers the 55 pinned operations. Tests observe zero business dispatch on strict rejections and exact request reuse from the shared calculation and supply fixtures. The isolated DNS fault probe exhausts the process-wide ceiling across preflight, retries, cancellation and credential rotation. It verifies zero extra lookups at exhaustion and a real HTTPS recovery after the isolated worker exits. The qualified worker profile and supervisor duties are documented with the implementation. [PHP-04 architecture](ARCHITECTURE.md#php-04-authentication-context-and-resilience)
 
 ### PHP-05 · Complete CORE modules
 

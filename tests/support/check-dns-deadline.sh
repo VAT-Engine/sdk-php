@@ -16,3 +16,5 @@ if [[ -f "$curl_extension" ]]; then
 fi
 
 LD_PRELOAD="$preload" LD_BIND_NOW=1 php tests/support/dns-deadline.php "$probe_dir"
+LD_PRELOAD="$preload" LD_BIND_NOW=1 php tests/support/dns-admission.php "$probe_dir"
+LD_PRELOAD="$preload" LD_BIND_NOW=1 php tests/support/dns-admission.php "$probe_dir" fresh-worker
