@@ -18,6 +18,11 @@ ROOT_FILES = {"composer.json", "README.md", "LICENSE", "CHANGELOG.md", "SECURITY
 RUNTIME_FILES = {"src/Platform.php", "src/Generated/Schema.php"} | {
     f"src/Wire/{name}.php" for name in
     ("JsonDocument", "Model", "ResponseMode", "SchemaValidator", "WireCodec", "WireException")
+} | {
+    f"src/Transport/{name}.php" for name in (
+        "Adapter", "BaseUrl", "CurlAdapter", "Failure", "Invocation", "Options",
+        "Request", "Response", "ResponseCollector", "Transport", "TransportException",
+    )
 }
 ENV = {
     **os.environ,

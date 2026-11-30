@@ -43,12 +43,12 @@ jobs:
           php-version: ${{ matrix.php }}
           coverage: none
           tools: none
-          extensions: mbstring, dom, xml, xmlwriter
+          extensions: mbstring, dom, xml, xmlwriter, curl, openssl, zlib
         env:
           fail-fast: true
       - run: bash scripts/install-composer.sh
       - run: |
-          php -r 'printf("PHP %s / %d-bit\n", PHP_VERSION, PHP_INT_SIZE * 8);'
+          php -r 'printf("PHP %s / %d-bit / libcurl %s\n", PHP_VERSION, PHP_INT_SIZE * 8, curl_version()["version"]);'
           composer validate --strict
           composer install --prefer-dist --no-interaction --no-plugins --no-scripts
           composer check-platform-reqs
@@ -57,7 +57,7 @@ jobs:
           find src tests -type f -name '*.php' -print0 | xargs -0 -n1 php -l
           php vendor/bin/phpcs
           php vendor/bin/phpstan analyse --no-progress
-          php vendor/bin/phpunit
+          php -d zend.exception_ignore_args=0 vendor/bin/phpunit
 
   unsupported:
     name: Actual 32-bit PHP rejection

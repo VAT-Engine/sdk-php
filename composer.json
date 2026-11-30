@@ -14,6 +14,10 @@
         "phpunit/phpunit": "12.5.45",
         "squizlabs/php_codesniffer": "4.0.4"
     },
+    "suggest": {
+        "ext-curl": "Required for the reference HTTP transport, with libcurl 7.85+, TLS and asynchronous DNS.",
+        "ext-zlib": "Required to opt in to gzip response decoding."
+    },
     "autoload": {
         "psr-4": {
             "VatEngine\\Sdk\\": "src/"

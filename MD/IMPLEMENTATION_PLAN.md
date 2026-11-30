@@ -2,7 +2,7 @@
 
 ## Status and source
 
-PHP-00 and PHP-01 are accepted. PHP-02 is prepared for independent review. PHP-03 through PHP-12 are planned. Gate A covers the Direct client and Gate B covers optional durable delivery. Each gate has separate acceptance and release decisions.
+PHP-00 through PHP-02 are accepted. PHP-03 is prepared for independent review. PHP-04 through PHP-12 are planned. Gate A covers the Direct client and Gate B covers optional durable delivery. Each gate has separate acceptance and release decisions.
 
 The public CORE baseline is API 1.0.0, 55 operations on 51 paths and 14 logical SDK modules. The published OpenAPI was checked on 30 November 2026 against SHA-256 `d77c47d69b3bc81b1e169265e12b0d3304e8cef40865b2f0f90432242326e127`. Use the neutral bundle, policy, fixture bytes and standalone verification tooling from the accepted JavaScript source at `2e7765abd7c7acc9a70d558ba9fc7eeb2796d943`. Its durable v1 compatibility identity `55486627750498566b07bfb09941ffaea5772fe06657879ce6793c86f8d0502e` is separate. PHP verifies and accepts its own packages and hosted behavior. [Published OpenAPI](https://vat-engine.app/openapi.yaml) · [Approved bundle](https://github.com/VAT-Engine/sdk-js/tree/2e7765abd7c7acc9a70d558ba9fc7eeb2796d943/contract) · [JS plan and evidence](https://github.com/VAT-Engine/sdk-js/blob/2e7765abd7c7acc9a70d558ba9fc7eeb2796d943/MD/IMPLEMENTATION_PLAN.md)
 
@@ -46,11 +46,15 @@ Depends on PHP-01 and owner decisions on [architecture](ARCHITECTURE.md). Establ
 
 **Local verification evidence.** The offline verifier and 17 regressions pass from a clean source snapshot. Generation reproduces 167 wire DTOs and 623 schema definitions from the unchanged CORE contract. PHPUnit passes 54 tests and 524 assertions on PHP 8.3.37, 8.4.28, 8.5.13 and 8.6.0. These include 55 inline JSON fixture bodies, weak-caller coercion checks, every nullable object getter and UUID request/response coverage. Linux/386 rejects the package via both Composer and the codec guard. Clean offline consumers on PHP 8.3 and 8.6 install the Composer ZIP, GitHub VCS ZIP and local VCS source separately. Each ZIP has the 180 allowed files with exact source bytes. The locked development graph passes Composer audit. See the review PR for the tested commit, checksums and CI. [Reproduction commands](../CONTRIBUTING.md#verify-the-foundation)
 
+**Acceptance on 30 November 2026.** The owner accepted independent review of PR #3 at `2423dd2051eebb7a0961c71f0d74bd2ee680574b`. It merged into main at `f7ec09e3712096260913152d92260c0276f19637` with the exact tree `4b74fbba4d8accfe9ac4d707367758dac6eeef38`. All eight merged-main jobs passed. The two P2 findings and PHP-02 milestone are closed. [SDK PR #3](https://github.com/VAT-Engine/sdk-php/pull/3) · [Merged-main CI](https://github.com/VAT-Engine/sdk-php/actions/runs/46522184363)
+
 ### PHP-03 · Shared HTTP transport
 
 Depends on PHP-02. Implement the one-attempt transport seam with verified TLS, unambiguous HTTPS origin resolution, redirect rejection, deadline/cancellation semantics, bounded streams, structured/redacted failures, response metadata and byte-preserving downloads. Qualify the selected reference implementation and a representative application-provided adapter.
 
 **Exit.** controlled HTTP/TLS tests cover status/media/malformed and incomplete errors, stalled connections/body, deadline, cancellation, redirects, credential isolation and exact bytes. Independent review verifies adapter-specific guarantees and the packed runtime paths.
+
+**Candidate verification.** The controlled HTTPS suite inspects exact request bytes and counts actual peer dispatches, including a lost mutation acknowledgement, 417, 421, 401 and 503. It independently observes zero credentialed requests at a redirect destination, an environment-configured proxy and peers that fail TLS verification. The suite also exercises monotonic deadline and cooperative cancellation boundaries, malformed or incomplete framing, bounded gzip and exact JSON, CSV and binary responses. A test application explicitly injects a configured adapter that delegates to the reference engine. Distribution verification checks the installed transport seam and the exact allowlist from all three installation routes. See the review PR for the tested commit and CI. [Transport design and limitations](ARCHITECTURE.md#php-03-shared-http-transport)
 
 ### PHP-04 · Authentication, context and resilience
 
