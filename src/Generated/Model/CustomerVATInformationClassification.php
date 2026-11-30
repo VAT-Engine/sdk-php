@@ -13,51 +13,51 @@ final class CustomerVATInformationClassification extends Model
 {
     protected const string SCHEMA = 'CustomerVATInformationClassification';
 
-    public function getDescription(): string
+    public function getDescription(): string|null
     {
-        /** @var string $value */
+        /** @var string|null $value */
         $value = $this->field('description');
         return $value;
     }
 
-    public function getDisplayCode(): string
+    public function getDisplayCode(): string|null
     {
-        /** @var string $value */
+        /** @var string|null $value */
         $value = $this->field('display_code');
         return $value;
     }
 
-    public function getNodeDigest(): string
+    public function getNodeDigest(): string|null
     {
-        /** @var string $value */
+        /** @var string|null $value */
         $value = $this->field('node_digest');
         return $value;
     }
 
-    public function getRootDigest(): string
+    public function getRootDigest(): string|null
     {
-        /** @var string $value */
+        /** @var string|null $value */
         $value = $this->field('root_digest');
         return $value;
     }
 
-    public function getSourceDigest(): string
+    public function getSourceDigest(): string|null
     {
-        /** @var string $value */
+        /** @var string|null $value */
         $value = $this->field('source_digest');
         return $value;
     }
 
-    public function getSourceReference(): string
+    public function getSourceReference(): string|null
     {
-        /** @var string $value */
+        /** @var string|null $value */
         $value = $this->field('source_reference');
         return $value;
     }
 
-    public function getValidFrom(): string
+    public function getValidFrom(): string|null
     {
-        /** @var string $value */
+        /** @var string|null $value */
         $value = $this->field('valid_from');
         return $value;
     }
@@ -69,9 +69,9 @@ final class CustomerVATInformationClassification extends Model
         return $value;
     }
 
-    public function getVersion(): string
+    public function getVersion(): string|null
     {
-        /** @var string $value */
+        /** @var string|null $value */
         $value = $this->field('version');
         return $value;
     }

@@ -101,13 +101,20 @@ final readonly class SchemaValidator
                 throw new WireException('String does not match the CORE pattern.');
             }
         }
-        if (($schema['format'] ?? null) === 'date') {
+        $format = $schema['format'] ?? null;
+        if ($format === 'date') {
             if (
                 preg_match('/\A([0-9]{4})-([0-9]{2})-([0-9]{2})\z/', $value, $parts) !== 1
                 || !checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1])
             ) {
                 throw new WireException('Expected a calendar date.');
             }
+        }
+        if (
+            $format === 'uuid'
+            && preg_match('/\A[0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}\z/', $value) !== 1
+        ) {
+            throw new WireException('Expected a UUID in hexadecimal-and-hyphen form.');
         }
         return $value;
     }

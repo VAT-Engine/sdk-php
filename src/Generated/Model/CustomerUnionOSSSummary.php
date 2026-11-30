@@ -29,80 +29,80 @@ final class CustomerUnionOSSSummary extends Model
         return $value;
     }
 
-    public function getExcludedSourceEventCount(): int
+    public function getExcludedSourceEventCount(): int|null
     {
-        /** @var int $value */
+        /** @var int|null $value */
         $value = $this->field('excluded_source_event_count');
         return $value;
     }
 
-    public function getIncludedSourceEventCount(): int
+    public function getIncludedSourceEventCount(): int|null
     {
-        /** @var int $value */
+        /** @var int|null $value */
         $value = $this->field('included_source_event_count');
         return $value;
     }
 
-    public function getMemberStateIdentification(): string
+    public function getMemberStateIdentification(): string|null
     {
-        /** @var string $value */
+        /** @var string|null $value */
         $value = $this->field('member_state_identification');
         return $value;
     }
 
-    public function getPeriodEnd(): string
+    public function getPeriodEnd(): string|null
     {
-        /** @var string $value */
+        /** @var string|null $value */
         $value = $this->field('period_end');
         return $value;
     }
 
-    public function getPeriodKey(): string
+    public function getPeriodKey(): string|null
     {
-        /** @var string $value */
+        /** @var string|null $value */
         $value = $this->field('period_key');
         return $value;
     }
 
-    public function getPeriodStart(): string
+    public function getPeriodStart(): string|null
     {
-        /** @var string $value */
+        /** @var string|null $value */
         $value = $this->field('period_start');
         return $value;
     }
 
-    public function getReturnCurrency(): string
+    public function getReturnCurrency(): string|null
     {
-        /** @var string $value */
+        /** @var string|null $value */
         $value = $this->field('return_currency');
         return $value;
     }
 
-    /** @return list<mixed> */
-    public function getRows(): array
+    /** @return list<mixed>|null */
+    public function getRows(): array|null
     {
-        /** @var list<mixed> $value */
+        /** @var list<mixed>|null $value */
         $value = $this->field('rows');
         return $value;
     }
 
-    public function getSchemeType(): string
+    public function getSchemeType(): string|null
     {
-        /** @var string $value */
+        /** @var string|null $value */
         $value = $this->field('scheme_type');
         return $value;
     }
 
-    public function getTotalSourceEventCount(): int
+    public function getTotalSourceEventCount(): int|null
     {
-        /** @var int $value */
+        /** @var int|null $value */
         $value = $this->field('total_source_event_count');
         return $value;
     }
 
-    public function getTotals(): \stdClass
+    public function getTotals(): \stdClass|null
     {
-        /** @var \stdClass $value */
+        /** @var \stdClass|null $value */
         $value = $this->field('totals');
         return $value;
     }

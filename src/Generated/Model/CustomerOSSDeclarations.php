@@ -13,9 +13,9 @@ final class CustomerOSSDeclarations extends Model
 {
     protected const string SCHEMA = 'CustomerOSSDeclarations';
 
-    public function getCoverageThrough(): string
+    public function getCoverageThrough(): string|null
     {
-        /** @var string $value */
+        /** @var string|null $value */
         $value = $this->field('coverage_through');
         return $value;
     }
@@ -27,9 +27,9 @@ final class CustomerOSSDeclarations extends Model
         return $value;
     }
 
-    public function getEstablishmentCountry(): string
+    public function getEstablishmentCountry(): string|null
     {
-        /** @var string $value */
+        /** @var string|null $value */
         $value = $this->field('establishment_country');
         return $value;
     }
@@ -48,9 +48,9 @@ final class CustomerOSSDeclarations extends Model
         return $value;
     }
 
-    public function getRevision(): int
+    public function getRevision(): int|null
     {
-        /** @var int $value */
+        /** @var int|null $value */
         $value = $this->field('revision');
         return $value;
     }

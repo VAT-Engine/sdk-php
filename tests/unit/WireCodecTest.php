@@ -76,6 +76,98 @@ final class WireCodecTest extends TestCase
         }
     }
 
+    /** @return iterable<string, array{string}> */
+    public static function validUuids(): iterable
+    {
+        yield 'lowercase' => ['00112233-4455-6677-8899-aabbccddeeff'];
+        yield 'mixed case' => ['aaBBccdd-0123-FABC-f123-abcdef123456'];
+        yield 'uppercase' => ['AABBCCDD-0123-FABC-F123-ABCDEF123456'];
+        yield 'nil' => ['00000000-0000-0000-0000-000000000000'];
+        yield 'max' => ['ffffffff-ffff-ffff-ffff-ffffffffffff'];
+    }
+
+    #[DataProvider('validUuids')]
+    public function testUuidSyntaxPreservesExactInput(string $uuid): void
+    {
+        $codec = new WireCodec();
+        $schema = 'GET /v1/supplies/{id} parameter path:id';
+        self::assertSame('"' . $uuid . '"', $codec->encode($uuid, $schema));
+        self::assertSame($uuid, $codec->decode('"' . $uuid . '"', $schema));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function malformedUuids(): iterable
+    {
+        $canonical = '00112233-4455-6677-8899-aabbccddeeff';
+        yield 'bad hex' => ['0011223g-4455-6677-8899-aabbccddeeff'];
+        yield 'compact' => [str_replace('-', '', $canonical)];
+        yield 'extra separator' => [$canonical . '-'];
+        yield 'braces' => ['{' . $canonical . '}'];
+        yield 'urn' => ['urn:uuid:' . $canonical];
+        yield 'newline' => [$canonical . "\n"];
+        yield 'empty' => [''];
+    }
+
+    #[DataProvider('malformedUuids')]
+    public function testMalformedUuidPathParameterIsRejected(string $uuid): void
+    {
+        $this->expectException(WireException::class);
+        $this->expectExceptionMessage('Expected a UUID');
+        (new WireCodec())->encode($uuid, 'GET /v1/supplies/{id} parameter path:id');
+    }
+
+    public function testCorrectionReferenceRetainsCaseAndRejectsMalformedIdentifier(): void
+    {
+        $body = self::fixture('signed-int64-boundaries')['exchanges'][0]['request']['body'];
+        $wire = json_decode($body, flags: JSON_THROW_ON_ERROR);
+        self::assertInstanceOf(stdClass::class, $wire);
+        $reference = 'AA112233-4455-6677-8899-aabbccddeeff';
+        $wire->original_supply_event_id = $reference;
+        $model = CommittedSupplyInput::fromWire($wire);
+        self::assertTrue($model->has('original_supply_event_id'));
+        self::assertSame($reference, $model->getOriginalSupplyEventId());
+        $wire->original_supply_event_id = 'bad-original-sale-id';
+        $this->expectException(WireException::class);
+        $this->expectExceptionMessage('Expected a UUID');
+        CommittedSupplyInput::fromWire($wire);
+    }
+
+    public function testMalformedCommittedSupplyReceiptUuidIsRejectedOnDecode(): void
+    {
+        $receipt = self::fixture('supply-replay')['exchanges'][0]['response']['body'];
+        $invalid = str_replace('00000000-0000-4000-8000-000000000002', 'bad-supply-id', $receipt);
+        $this->expectException(WireException::class);
+        $this->expectExceptionMessage('Expected a UUID');
+        (new WireCodec())->decode($invalid, 'POST /v1/supplies response 201');
+    }
+
+    public function testMalformedAgentRegistrationAccountUuidIsRejectedOnEncode(): void
+    {
+        $body = self::fixture('agent-registration')['exchanges'][0]['request']['body'];
+        $wire = json_decode($body, flags: JSON_THROW_ON_ERROR);
+        self::assertInstanceOf(stdClass::class, $wire);
+        $wire->account_id = 'bad-account-id';
+        $this->expectException(WireException::class);
+        $this->expectExceptionMessage('Expected a UUID');
+        (new WireCodec())->encode($wire, 'POST /agent/auth request');
+    }
+
+    public function testNullableAndOmittedUuidStatesArePreserved(): void
+    {
+        $codec = new WireCodec();
+        $wire = $codec->decode('{"items":[],"next_cursor":null}', 'GET /v1/supplies response 200');
+        self::assertInstanceOf(stdClass::class, $wire);
+        self::assertTrue(property_exists($wire, 'next_cursor'));
+        self::assertNull($wire->next_cursor);
+        self::assertSame(
+            '{"items":[],"next_cursor":null}',
+            $codec->encode($wire, 'GET /v1/supplies response 200'),
+        );
+        $sale = CommittedSupplyInput::fromJson(self::fixture('supply-replay')['exchanges'][0]['request']['body']);
+        self::assertFalse($sale->has('original_supply_event_id'));
+        self::assertNull($sale->getOriginalSupplyEventId());
+    }
+
     public function testOptionalAndNullableValuesAndDoubleAreDistinct(): void
     {
         $fixture = self::fixture('sme-decimal-null-and-omission');

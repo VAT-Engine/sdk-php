@@ -13,58 +13,58 @@ final class CustomerVATInformationSource extends Model
 {
     protected const string SCHEMA = 'CustomerVATInformationSource';
 
-    public function getCanonicalSha256(): string
+    public function getCanonicalSha256(): string|null
     {
-        /** @var string $value */
+        /** @var string|null $value */
         $value = $this->field('canonical_sha256');
         return $value;
     }
 
-    public function getParserVersion(): string
+    public function getParserVersion(): string|null
     {
-        /** @var string $value */
+        /** @var string|null $value */
         $value = $this->field('parser_version');
         return $value;
     }
 
-    public function getRawSha256(): string
+    public function getRawSha256(): string|null
     {
-        /** @var string $value */
+        /** @var string|null $value */
         $value = $this->field('raw_sha256');
         return $value;
     }
 
-    public function getReference(): string
+    public function getReference(): string|null
     {
-        /** @var string $value */
+        /** @var string|null $value */
         $value = $this->field('reference');
         return $value;
     }
 
-    public function getRequestedFrom(): string
+    public function getRequestedFrom(): string|null
     {
-        /** @var string $value */
+        /** @var string|null $value */
         $value = $this->field('requested_from');
         return $value;
     }
 
-    public function getRequestedTo(): string
+    public function getRequestedTo(): string|null
     {
-        /** @var string $value */
+        /** @var string|null $value */
         $value = $this->field('requested_to');
         return $value;
     }
 
-    public function getRetrievedAt(): string
+    public function getRetrievedAt(): string|null
     {
-        /** @var string $value */
+        /** @var string|null $value */
         $value = $this->field('retrieved_at');
         return $value;
     }
 
-    public function getSnapshotId(): string
+    public function getSnapshotId(): string|null
     {
-        /** @var string $value */
+        /** @var string|null $value */
         $value = $this->field('snapshot_id');
         return $value;
     }

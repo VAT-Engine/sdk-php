@@ -86,11 +86,11 @@ def shape(spec, schema):
     return result
 
 
-def getter_type(spec, schema, optional=False):
+def getter_type(spec, schema, allows_null=False):
     schema = flatten(spec, resolve(spec, schema))
     kinds = [child.get("type") for child in schema.get("anyOf", [schema])]
     types = sorted({TYPES[kind] for kind in kinds})
-    if schema.get("nullable") or optional:
+    if schema.get("nullable") or allows_null:
         types.append("null")
     return "|".join(types), "array" in types
 
@@ -113,8 +113,8 @@ def dto(spec, name, schema):
         if not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9]*", method) or method.lower() in getters:
             raise ValueError(f"invalid or ambiguous getter {name}.{field}")
         getters.add(method.lower())
-        optional = is_object and field not in schema.get("required", [])
-        native, array = getter_type(spec, member, optional)
+        allows_null = is_object and (schema.get("nullable", False) or field not in schema.get("required", []))
+        native, array = getter_type(spec, member, allows_null)
         annotated = native.replace("array", "list<mixed>") if array else native
         expr = f"$this->field({php(field)})" if is_object else "$this->toWire()"
         lines += [""]

@@ -29,6 +29,20 @@ Use a small Python generator on top of the existing offline verifier. It emits c
 - Use native 64-bit `int` for declared int64 fields. Require actual integers before any PHP weak-caller coercion, for example through a checked factory accepting `mixed`. Use exact decimal paths and queries and JSON integer tokens. Test both signed limits, `9007199254740993`, one beyond each limit, and operation-specific bounds. Reject floats, numeric strings and booleans as int64 inputs.
 - Preserve decimal and monetary strings and their scale. Use finite floats and explicit null for documented nullable double fields. DTO `has()` separates omitted fields from explicit null or false. Objects use `stdClass` and arrays use lists. Native JSON parsing validates grammar and UTF-8. A bounded structural pass rejects duplicate decoded keys, including escaped equivalents in skipped fields. Known integer fields accept only native integer tokens on 64-bit PHP, which rejects quoted numeric strings, fractions, exponent tokens and overflow. The decoder discards undeclared response fields and validates documented dictionaries. Strict enum checking is the default. Explicit informational decoding may expose an unfamiliar enum as an opaque string. Use strict decoding for security, retry, persistence and economic decisions. [PHP int](https://www.php.net/manual/en/language.types.integer.php) · [JSON flags](https://www.php.net/manual/en/function.json-decode.php) · [Scalar type declarations](https://www.php.net/manual/en/language.types.declarations.php#language.types.declarations.strict)
 - The internal codec defaults to 1 MiB and 64 container levels. It accepts actual integer configuration up to 16 MiB and 128 levels. The bounded writer accepts JSON scalars, plain objects and lists without invoking application serialization hooks. Declared schema shape, presence, enum, pattern and numeric limits apply at the wire boundary. Full business validation, byte-preserving downloads and public input normalization remain their respective milestones. A returned download artifact stays bytes even when its declared media is JSON.
+- For a nullable object component, both factories retain the wire null inside the DTO. `toWire()` returns null, `has()` is false for every member, and every getter returns null. A non-null object still enforces required fields. `has()` distinguishes an omitted member from a present nullable member.
+
+The codec enforces every JSON primitive type and applies the following rules to the CORE format annotations.
+
+| Format | Handling |
+| --- | --- |
+| `int64`, `int32` | Exact signed integer tokens within the declared width and schema bounds. |
+| `double` | Finite native floating-point values, with explicit null allowed where declared. |
+| `date` | Gregorian calendar dates in `YYYY-MM-DD` form. |
+| `uuid` | Standard `8-4-4-4-12` ASCII hexadecimal groups with single hyphens, in any letter case. Values retain their original bytes and receive no version or variant restriction. This is the UUID representation accepted by the neutral verifier. The PHP codec rejects malformed forms such as an extra trailing hyphen that the underlying Python helper may tolerate. |
+| `date-time`, `uri` | Strings subject to declared schema constraints. Operations that interpret timestamps or use links must verify the time semantics or permitted destination at that boundary. |
+| `binary` | The declared media and download path determine byte handling. Binary artifacts are outside JSON decoding. |
+
+[UUID text format](https://www.rfc-editor.org/rfc/rfc9562.html#section-4) · [Pinned neutral format checker](https://python-jsonschema.readthedocs.io/en/v4.19.2/_modules/jsonschema/_format/)
 - Use the exact reviewed Go-compatible trim set, then enforce the normalized 160-byte limit after rejecting malformed UTF-8 and NUL. Preserve case and interior whitespace. Apply schema validation and durable dedupe after normalization. Reuse shared fixtures for ASCII, two-byte and four-byte strings, padded boundaries, malformed input, NUL and sale/refund reference rules. Preserve dispatch bytes after the first permit.
 
 ## Distribution and storage
