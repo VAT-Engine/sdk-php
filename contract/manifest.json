@@ -1,0 +1,29 @@
+{
+  "apiVersion": "1.0.0",
+  "artifact": {
+    "path": "openapi.yaml",
+    "sha256": "d77c47d69b3bc81b1e169265e12b0d3304e8cef40865b2f0f90432242326e127"
+  },
+  "files": {
+    "allowlist.txt": "4ee9989ba121cc30f0dfce86a8619f06183a7a1e35c838e0f14fcd497bb21d83",
+    "fixtures/cases.json": "a2753f4e952dba99d617b47232f52e318e780686acf6d73683c0dd5a36f330ef",
+    "fixtures/payloads/locked-export.json": "35d90d762ca3a4f9157b7344d344e3d0cce54c97ddaa97e686b600ac867b3bb7",
+    "fixtures/payloads/transactions.csv": "fc6c27e55415c2b166f7525e70c3fa8bea16976c07348a39c72e8153c1482746",
+    "openapi.yaml": "d77c47d69b3bc81b1e169265e12b0d3304e8cef40865b2f0f90432242326e127",
+    "operations.json": "eb2d2f5593ba818b9f2996dc27725e294cce1a19743f2e885368913a4daa8b03",
+    "policy.json": "73f94e980840025d9282474b0cb4445eab379a405999f1cf1f9788717be07ac5"
+  },
+  "formatVersion": 2,
+  "openapiVersion": "3.0.3",
+  "operationSet": {
+    "identity": "HTTP method + path",
+    "operations": 55,
+    "paths": 51,
+    "withoutOperationId": 13
+  },
+  "source": {
+    "revision": "sha256:d77c47d69b3bc81b1e169265e12b0d3304e8cef40865b2f0f90432242326e127",
+    "url": "https://vat-engine.app/openapi.yaml",
+    "verifiedOn": "2026-11-30"
+  }
+}

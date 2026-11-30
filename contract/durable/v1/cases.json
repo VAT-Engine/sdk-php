@@ -1,0 +1,2736 @@
+{
+  "formatVersion": 1,
+  "contractSha256": "55486627750498566b07bfb09941ffaea5772fe06657879ce6793c86f8d0502e",
+  "openapiDocumentationSha256": "d77c47d69b3bc81b1e169265e12b0d3304e8cef40865b2f0f90432242326e127",
+  "operation": "POST /v1/supplies",
+  "bindings": {
+    "merchant-a": {
+      "baseUrl": "https://sdk-fixture.invalid/qa",
+      "contextId": "ctx_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "environment": "production"
+    },
+    "tenant-b": {
+      "baseUrl": "https://sdk-fixture.invalid/qa",
+      "contextId": "ctx_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "environment": "production"
+    }
+  },
+  "executionDefaults": {
+    "jobAgeMs": 86400000,
+    "postPermits": 10,
+    "preflightStarts": 20,
+    "retryFloorMs": 1000,
+    "backoffCapMs": 300000,
+    "invocationMs": 30000,
+    "preflightMs": 5000,
+    "permitReconcileMs": 5000,
+    "leaseMs": 60000,
+    "renewalMs": 15000,
+    "leaseMarginMs": 5000,
+    "concurrency": 4,
+    "automaticAmbiguousReplay": false,
+    "automaticIdentityPurge": false
+  },
+  "vectors": [
+    {
+      "id": "sale",
+      "inputBodyUtf8": "{\"source_profile_id\":\"9007199254740995\",\"event\":{\"external_order_id\":\"fixture-order\",\"external_line_id\":\"line-é\",\"event_type\":\"sale\",\"event_version\":9007199254740993,\"supply_date\":\"2026-06-15\",\"customer_type\":\"b2c\",\"supply_kind\":\"goods\",\"currency\":\"EUR\",\"currency_scale\":2,\"taxable_amount_minor\":9007199254740993,\"source_vat_amount_minor\":19,\"gross_amount_minor\":9007199254741012,\"prices_include_tax\":false,\"excise_goods\":false,\"member_state_consumption\":\"FR\",\"supplier_establishment_country\":\"DE\",\"dispatch_country\":\"DE\",\"arrival_country\":\"FR\",\"evidence\":{\"fixture_observation\":false}}}",
+      "normalizedBodyUtf8": "{\"event\":{\"arrival_country\":\"FR\",\"currency\":\"EUR\",\"currency_scale\":2,\"customer_type\":\"b2c\",\"dispatch_country\":\"DE\",\"event_type\":\"sale\",\"event_version\":9007199254740993,\"evidence\":{\"fixture_observation\":false},\"excise_goods\":false,\"external_line_id\":\"line-é\",\"external_order_id\":\"fixture-order\",\"gross_amount_minor\":9007199254741012,\"member_state_consumption\":\"FR\",\"prices_include_tax\":false,\"source_vat_amount_minor\":19,\"supplier_establishment_country\":\"DE\",\"supply_date\":\"2026-06-15\",\"supply_kind\":\"goods\",\"taxable_amount_minor\":9007199254740993},\"source_profile_id\":\"9007199254740995\"}",
+      "dependency": null,
+      "intentSha256": "d5f15f67101ff8b57c9ca3b3271f27d06a90f014c02ff703dee2803679291691",
+      "frozen": {
+        "baseUrl": "https://sdk-fixture.invalid/qa",
+        "method": "POST",
+        "path": "/v1/supplies",
+        "query": "",
+        "semanticHeaders": {
+          "accept": "application/json",
+          "content-type": "application/json",
+          "x-vat-expected-context": "ctx_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "bodyLength": 588,
+        "bodySha256": "65c010b19c416d00dbd0ab418aecc36ecab7df3429746ae5a23b3f3f0f267eae",
+        "bodyUtf8": "{\"source_profile_id\":\"9007199254740995\",\"event\":{\"external_order_id\":\"fixture-order\",\"external_line_id\":\"line-é\",\"event_type\":\"sale\",\"event_version\":9007199254740993,\"supply_date\":\"2026-06-15\",\"customer_type\":\"b2c\",\"supply_kind\":\"goods\",\"currency\":\"EUR\",\"currency_scale\":2,\"taxable_amount_minor\":9007199254740993,\"source_vat_amount_minor\":19,\"gross_amount_minor\":9007199254741012,\"prices_include_tax\":false,\"excise_goods\":false,\"member_state_consumption\":\"FR\",\"supplier_establishment_country\":\"DE\",\"dispatch_country\":\"DE\",\"arrival_country\":\"FR\",\"evidence\":{\"fixture_observation\":false}}}",
+        "requestSha256": "2f3c66254c2529914fa1d590d927e9f97bbb15f7182229049e4a9b24305d22f8"
+      },
+      "responses": {
+        "accepted": {
+          "status": 201,
+          "bodyUtf8": "{\"id\":\"00000000-0000-4000-8000-000000000021\",\"result\":\"imported\",\"event_type\":\"sale\",\"source_profile_id\":\"9007199254740995\",\"source_id\":\"synthetic-source\",\"event_version\":\"9007199254740993\",\"supply_date\":\"2026-06-15\",\"provenance\":\"api_committed_supply/v1\"}"
+        },
+        "duplicate": {
+          "status": 200,
+          "bodyUtf8": "{\"id\":\"00000000-0000-4000-8000-000000000021\",\"result\":\"duplicate\",\"event_type\":\"sale\",\"source_profile_id\":\"9007199254740995\",\"source_id\":\"synthetic-source\",\"event_version\":\"9007199254740993\",\"supply_date\":\"2026-06-15\",\"provenance\":\"api_committed_supply/v1\"}"
+        }
+      }
+    },
+    {
+      "id": "sale-padded",
+      "inputBodyUtf8": "{\"source_profile_id\":\"9007199254740995\",\"event\":{\"external_order_id\":\"\\t fixture-order\",\"external_line_id\":\"　line-é \",\"event_type\":\"sale\",\"event_version\":9007199254740993,\"supply_date\":\"2026-06-15\",\"customer_type\":\"b2c\",\"supply_kind\":\"goods\",\"currency\":\"EUR\",\"currency_scale\":2,\"taxable_amount_minor\":9007199254740993,\"source_vat_amount_minor\":19,\"gross_amount_minor\":9007199254741012,\"prices_include_tax\":false,\"excise_goods\":false,\"member_state_consumption\":\"FR\",\"supplier_establishment_country\":\"DE\",\"dispatch_country\":\"DE\",\"arrival_country\":\"FR\",\"evidence\":{\"fixture_observation\":false},\"external_event_id\":\"\\t \"}}",
+      "normalizedBodyUtf8": "{\"event\":{\"arrival_country\":\"FR\",\"currency\":\"EUR\",\"currency_scale\":2,\"customer_type\":\"b2c\",\"dispatch_country\":\"DE\",\"event_type\":\"sale\",\"event_version\":9007199254740993,\"evidence\":{\"fixture_observation\":false},\"excise_goods\":false,\"external_line_id\":\"line-é\",\"external_order_id\":\"fixture-order\",\"gross_amount_minor\":9007199254741012,\"member_state_consumption\":\"FR\",\"prices_include_tax\":false,\"source_vat_amount_minor\":19,\"supplier_establishment_country\":\"DE\",\"supply_date\":\"2026-06-15\",\"supply_kind\":\"goods\",\"taxable_amount_minor\":9007199254740993},\"source_profile_id\":\"9007199254740995\"}",
+      "dependency": null,
+      "intentSha256": "d5f15f67101ff8b57c9ca3b3271f27d06a90f014c02ff703dee2803679291691"
+    },
+    {
+      "id": "sale-newer",
+      "inputBodyUtf8": "{\"source_profile_id\":\"9007199254740995\",\"event\":{\"external_order_id\":\"fixture-order\",\"external_line_id\":\"line-é\",\"event_type\":\"sale\",\"event_version\":9007199254740994,\"supply_date\":\"2026-06-15\",\"customer_type\":\"b2c\",\"supply_kind\":\"goods\",\"currency\":\"EUR\",\"currency_scale\":2,\"taxable_amount_minor\":9007199254740994,\"source_vat_amount_minor\":19,\"gross_amount_minor\":9007199254741013,\"prices_include_tax\":false,\"excise_goods\":false,\"member_state_consumption\":\"FR\",\"supplier_establishment_country\":\"DE\",\"dispatch_country\":\"DE\",\"arrival_country\":\"FR\",\"evidence\":{\"fixture_observation\":false}}}",
+      "normalizedBodyUtf8": "{\"event\":{\"arrival_country\":\"FR\",\"currency\":\"EUR\",\"currency_scale\":2,\"customer_type\":\"b2c\",\"dispatch_country\":\"DE\",\"event_type\":\"sale\",\"event_version\":9007199254740994,\"evidence\":{\"fixture_observation\":false},\"excise_goods\":false,\"external_line_id\":\"line-é\",\"external_order_id\":\"fixture-order\",\"gross_amount_minor\":9007199254741013,\"member_state_consumption\":\"FR\",\"prices_include_tax\":false,\"source_vat_amount_minor\":19,\"supplier_establishment_country\":\"DE\",\"supply_date\":\"2026-06-15\",\"supply_kind\":\"goods\",\"taxable_amount_minor\":9007199254740994},\"source_profile_id\":\"9007199254740995\"}",
+      "dependency": null,
+      "intentSha256": "ff52d8297324c1c0c6d36f350c5a0d5d3f90eeb5b6ce9b852301e9dd515d3e8f",
+      "frozen": {
+        "baseUrl": "https://sdk-fixture.invalid/qa",
+        "method": "POST",
+        "path": "/v1/supplies",
+        "query": "",
+        "semanticHeaders": {
+          "accept": "application/json",
+          "content-type": "application/json",
+          "x-vat-expected-context": "ctx_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "bodyLength": 588,
+        "bodySha256": "426f13aa3fe0a4f3f3e64b120a95ffaa02c96ad248583f962e4789780aa21ad4",
+        "bodyUtf8": "{\"source_profile_id\":\"9007199254740995\",\"event\":{\"external_order_id\":\"fixture-order\",\"external_line_id\":\"line-é\",\"event_type\":\"sale\",\"event_version\":9007199254740994,\"supply_date\":\"2026-06-15\",\"customer_type\":\"b2c\",\"supply_kind\":\"goods\",\"currency\":\"EUR\",\"currency_scale\":2,\"taxable_amount_minor\":9007199254740994,\"source_vat_amount_minor\":19,\"gross_amount_minor\":9007199254741013,\"prices_include_tax\":false,\"excise_goods\":false,\"member_state_consumption\":\"FR\",\"supplier_establishment_country\":\"DE\",\"dispatch_country\":\"DE\",\"arrival_country\":\"FR\",\"evidence\":{\"fixture_observation\":false}}}",
+        "requestSha256": "b291a5d29d37a3ebfb95487c4e013adfe5a470598b5ee4893c78cdaf01b0a75d"
+      },
+      "responses": {
+        "accepted": {
+          "status": 201,
+          "bodyUtf8": "{\"id\":\"00000000-0000-4000-8000-000000000022\",\"result\":\"imported\",\"event_type\":\"sale\",\"source_profile_id\":\"9007199254740995\",\"source_id\":\"synthetic-source\",\"event_version\":\"9007199254740994\",\"supply_date\":\"2026-06-15\",\"provenance\":\"api_committed_supply/v1\"}"
+        },
+        "duplicate": {
+          "status": 200,
+          "bodyUtf8": "{\"id\":\"00000000-0000-4000-8000-000000000022\",\"result\":\"duplicate\",\"event_type\":\"sale\",\"source_profile_id\":\"9007199254740995\",\"source_id\":\"synthetic-source\",\"event_version\":\"9007199254740994\",\"supply_date\":\"2026-06-15\",\"provenance\":\"api_committed_supply/v1\"}"
+        }
+      }
+    },
+    {
+      "id": "same-revision-changed",
+      "inputBodyUtf8": "{\"source_profile_id\":\"9007199254740995\",\"event\":{\"external_order_id\":\"fixture-order\",\"external_line_id\":\"line-é\",\"event_type\":\"sale\",\"event_version\":9007199254740993,\"supply_date\":\"2026-06-15\",\"customer_type\":\"b2c\",\"supply_kind\":\"goods\",\"currency\":\"EUR\",\"currency_scale\":2,\"taxable_amount_minor\":9007199254740995,\"source_vat_amount_minor\":19,\"gross_amount_minor\":9007199254741014,\"prices_include_tax\":false,\"excise_goods\":false,\"member_state_consumption\":\"FR\",\"supplier_establishment_country\":\"DE\",\"dispatch_country\":\"DE\",\"arrival_country\":\"FR\",\"evidence\":{\"fixture_observation\":false}}}",
+      "normalizedBodyUtf8": "{\"event\":{\"arrival_country\":\"FR\",\"currency\":\"EUR\",\"currency_scale\":2,\"customer_type\":\"b2c\",\"dispatch_country\":\"DE\",\"event_type\":\"sale\",\"event_version\":9007199254740993,\"evidence\":{\"fixture_observation\":false},\"excise_goods\":false,\"external_line_id\":\"line-é\",\"external_order_id\":\"fixture-order\",\"gross_amount_minor\":9007199254741014,\"member_state_consumption\":\"FR\",\"prices_include_tax\":false,\"source_vat_amount_minor\":19,\"supplier_establishment_country\":\"DE\",\"supply_date\":\"2026-06-15\",\"supply_kind\":\"goods\",\"taxable_amount_minor\":9007199254740995},\"source_profile_id\":\"9007199254740995\"}",
+      "dependency": null,
+      "intentSha256": "3e8b1d0cd008f46a2ff40d325f28759e9b49ee57630097940567ce20289de85f"
+    },
+    {
+      "id": "same-revision-null",
+      "inputBodyUtf8": "{\"source_profile_id\":\"9007199254740995\",\"event\":{\"external_order_id\":\"fixture-order\",\"external_line_id\":\"line-é\",\"event_type\":\"sale\",\"event_version\":9007199254740993,\"supply_date\":\"2026-06-15\",\"customer_type\":\"b2c\",\"supply_kind\":\"goods\",\"currency\":\"EUR\",\"currency_scale\":2,\"taxable_amount_minor\":9007199254740993,\"source_vat_amount_minor\":19,\"gross_amount_minor\":9007199254741012,\"prices_include_tax\":false,\"excise_goods\":false,\"member_state_consumption\":\"FR\",\"supplier_establishment_country\":\"DE\",\"dispatch_country\":\"DE\",\"arrival_country\":\"FR\",\"evidence\":{\"fixture_observation\":null}}}",
+      "normalizedBodyUtf8": "{\"event\":{\"arrival_country\":\"FR\",\"currency\":\"EUR\",\"currency_scale\":2,\"customer_type\":\"b2c\",\"dispatch_country\":\"DE\",\"event_type\":\"sale\",\"event_version\":9007199254740993,\"evidence\":{\"fixture_observation\":null},\"excise_goods\":false,\"external_line_id\":\"line-é\",\"external_order_id\":\"fixture-order\",\"gross_amount_minor\":9007199254741012,\"member_state_consumption\":\"FR\",\"prices_include_tax\":false,\"source_vat_amount_minor\":19,\"supplier_establishment_country\":\"DE\",\"supply_date\":\"2026-06-15\",\"supply_kind\":\"goods\",\"taxable_amount_minor\":9007199254740993},\"source_profile_id\":\"9007199254740995\"}",
+      "dependency": null,
+      "intentSha256": "74fcaf953ab0e2a98e7564e5ecfc6c6da4e598dd8bc90d28b016aa2a2fcc188b"
+    },
+    {
+      "id": "same-revision-omitted",
+      "inputBodyUtf8": "{\"source_profile_id\":\"9007199254740995\",\"event\":{\"external_order_id\":\"fixture-order\",\"external_line_id\":\"line-é\",\"event_type\":\"sale\",\"event_version\":9007199254740993,\"supply_date\":\"2026-06-15\",\"customer_type\":\"b2c\",\"supply_kind\":\"goods\",\"currency\":\"EUR\",\"currency_scale\":2,\"taxable_amount_minor\":9007199254740993,\"source_vat_amount_minor\":19,\"gross_amount_minor\":9007199254741012,\"prices_include_tax\":false,\"excise_goods\":false,\"member_state_consumption\":\"FR\",\"supplier_establishment_country\":\"DE\",\"dispatch_country\":\"DE\",\"arrival_country\":\"FR\",\"evidence\":{}}}",
+      "normalizedBodyUtf8": "{\"event\":{\"arrival_country\":\"FR\",\"currency\":\"EUR\",\"currency_scale\":2,\"customer_type\":\"b2c\",\"dispatch_country\":\"DE\",\"event_type\":\"sale\",\"event_version\":9007199254740993,\"evidence\":{},\"excise_goods\":false,\"external_line_id\":\"line-é\",\"external_order_id\":\"fixture-order\",\"gross_amount_minor\":9007199254741012,\"member_state_consumption\":\"FR\",\"prices_include_tax\":false,\"source_vat_amount_minor\":19,\"supplier_establishment_country\":\"DE\",\"supply_date\":\"2026-06-15\",\"supply_kind\":\"goods\",\"taxable_amount_minor\":9007199254740993},\"source_profile_id\":\"9007199254740995\"}",
+      "dependency": null,
+      "intentSha256": "c2ac292c4665635b978eb80edb23f3837d2034d9d755c37a3e2fe6730329216e"
+    },
+    {
+      "id": "sale-unseen-older",
+      "inputBodyUtf8": "{\"source_profile_id\":\"9007199254740995\",\"event\":{\"external_order_id\":\"fixture-order\",\"external_line_id\":\"line-é\",\"event_type\":\"sale\",\"event_version\":9007199254740992,\"supply_date\":\"2026-06-15\",\"customer_type\":\"b2c\",\"supply_kind\":\"goods\",\"currency\":\"EUR\",\"currency_scale\":2,\"taxable_amount_minor\":9007199254740993,\"source_vat_amount_minor\":19,\"gross_amount_minor\":9007199254741012,\"prices_include_tax\":false,\"excise_goods\":false,\"member_state_consumption\":\"FR\",\"supplier_establishment_country\":\"DE\",\"dispatch_country\":\"DE\",\"arrival_country\":\"FR\",\"evidence\":{\"fixture_observation\":false}}}",
+      "normalizedBodyUtf8": "{\"event\":{\"arrival_country\":\"FR\",\"currency\":\"EUR\",\"currency_scale\":2,\"customer_type\":\"b2c\",\"dispatch_country\":\"DE\",\"event_type\":\"sale\",\"event_version\":9007199254740992,\"evidence\":{\"fixture_observation\":false},\"excise_goods\":false,\"external_line_id\":\"line-é\",\"external_order_id\":\"fixture-order\",\"gross_amount_minor\":9007199254741012,\"member_state_consumption\":\"FR\",\"prices_include_tax\":false,\"source_vat_amount_minor\":19,\"supplier_establishment_country\":\"DE\",\"supply_date\":\"2026-06-15\",\"supply_kind\":\"goods\",\"taxable_amount_minor\":9007199254740993},\"source_profile_id\":\"9007199254740995\"}",
+      "dependency": null,
+      "intentSha256": "73e3f0e9f7095da6fdb87b2fe2c914790b5216f0bad0b8ab06b676a62b1c5418"
+    },
+    {
+      "id": "sale-independent",
+      "inputBodyUtf8": "{\"source_profile_id\":\"9007199254740995\",\"event\":{\"external_order_id\":\"fixture-other-order\",\"external_line_id\":\"line-é\",\"event_type\":\"sale\",\"event_version\":9007199254740993,\"supply_date\":\"2026-06-15\",\"customer_type\":\"b2c\",\"supply_kind\":\"goods\",\"currency\":\"EUR\",\"currency_scale\":2,\"taxable_amount_minor\":9007199254740993,\"source_vat_amount_minor\":19,\"gross_amount_minor\":9007199254741012,\"prices_include_tax\":false,\"excise_goods\":false,\"member_state_consumption\":\"FR\",\"supplier_establishment_country\":\"DE\",\"dispatch_country\":\"DE\",\"arrival_country\":\"FR\",\"evidence\":{\"fixture_observation\":false}}}",
+      "normalizedBodyUtf8": "{\"event\":{\"arrival_country\":\"FR\",\"currency\":\"EUR\",\"currency_scale\":2,\"customer_type\":\"b2c\",\"dispatch_country\":\"DE\",\"event_type\":\"sale\",\"event_version\":9007199254740993,\"evidence\":{\"fixture_observation\":false},\"excise_goods\":false,\"external_line_id\":\"line-é\",\"external_order_id\":\"fixture-other-order\",\"gross_amount_minor\":9007199254741012,\"member_state_consumption\":\"FR\",\"prices_include_tax\":false,\"source_vat_amount_minor\":19,\"supplier_establishment_country\":\"DE\",\"supply_date\":\"2026-06-15\",\"supply_kind\":\"goods\",\"taxable_amount_minor\":9007199254740993},\"source_profile_id\":\"9007199254740995\"}",
+      "dependency": null,
+      "intentSha256": "bd957cb06cfc62524236d501d6232cdc111859ca81a8b5399aa81d151d767057",
+      "frozen": {
+        "baseUrl": "https://sdk-fixture.invalid/qa",
+        "method": "POST",
+        "path": "/v1/supplies",
+        "query": "",
+        "semanticHeaders": {
+          "accept": "application/json",
+          "content-type": "application/json",
+          "x-vat-expected-context": "ctx_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "bodyLength": 594,
+        "bodySha256": "376ee09985f6b15d6e2ff09b1117c70f90d27856d702b12e44d95e4cdca27ebc",
+        "bodyUtf8": "{\"source_profile_id\":\"9007199254740995\",\"event\":{\"external_order_id\":\"fixture-other-order\",\"external_line_id\":\"line-é\",\"event_type\":\"sale\",\"event_version\":9007199254740993,\"supply_date\":\"2026-06-15\",\"customer_type\":\"b2c\",\"supply_kind\":\"goods\",\"currency\":\"EUR\",\"currency_scale\":2,\"taxable_amount_minor\":9007199254740993,\"source_vat_amount_minor\":19,\"gross_amount_minor\":9007199254741012,\"prices_include_tax\":false,\"excise_goods\":false,\"member_state_consumption\":\"FR\",\"supplier_establishment_country\":\"DE\",\"dispatch_country\":\"DE\",\"arrival_country\":\"FR\",\"evidence\":{\"fixture_observation\":false}}}",
+        "requestSha256": "bc7d63ee989ec04d55b82469389a64ccb74bb89983addc7be686cbf2f051cd37"
+      },
+      "responses": {
+        "accepted": {
+          "status": 201,
+          "bodyUtf8": "{\"id\":\"00000000-0000-4000-8000-000000000024\",\"result\":\"imported\",\"event_type\":\"sale\",\"source_profile_id\":\"9007199254740995\",\"source_id\":\"synthetic-source\",\"event_version\":\"9007199254740993\",\"supply_date\":\"2026-06-15\",\"provenance\":\"api_committed_supply/v1\"}"
+        },
+        "duplicate": {
+          "status": 200,
+          "bodyUtf8": "{\"id\":\"00000000-0000-4000-8000-000000000024\",\"result\":\"duplicate\",\"event_type\":\"sale\",\"source_profile_id\":\"9007199254740995\",\"source_id\":\"synthetic-source\",\"event_version\":\"9007199254740993\",\"supply_date\":\"2026-06-15\",\"provenance\":\"api_committed_supply/v1\"}"
+        }
+      }
+    },
+    {
+      "id": "refund",
+      "inputBodyUtf8": "{\"source_profile_id\":\"9007199254740995\",\"event\":{\"external_order_id\":\"fixture-order\",\"external_line_id\":\"line-é\",\"event_type\":\"refund\",\"event_version\":1,\"supply_date\":\"2026-06-16\",\"customer_type\":\"b2c\",\"supply_kind\":\"goods\",\"currency\":\"EUR\",\"currency_scale\":2,\"taxable_amount_minor\":-100,\"source_vat_amount_minor\":-19,\"gross_amount_minor\":-119,\"prices_include_tax\":false,\"excise_goods\":false,\"member_state_consumption\":\"FR\",\"supplier_establishment_country\":\"DE\",\"dispatch_country\":\"DE\",\"arrival_country\":\"FR\",\"evidence\":{\"fixture_observation\":false},\"external_event_id\":\"refund-é\"}}",
+      "normalizedBodyUtf8": "{\"event\":{\"arrival_country\":\"FR\",\"currency\":\"EUR\",\"currency_scale\":2,\"customer_type\":\"b2c\",\"dispatch_country\":\"DE\",\"event_type\":\"refund\",\"event_version\":1,\"evidence\":{\"fixture_observation\":false},\"excise_goods\":false,\"external_event_id\":\"refund-é\",\"external_line_id\":\"line-é\",\"external_order_id\":\"fixture-order\",\"gross_amount_minor\":-119,\"member_state_consumption\":\"FR\",\"prices_include_tax\":false,\"source_vat_amount_minor\":-19,\"supplier_establishment_country\":\"DE\",\"supply_date\":\"2026-06-16\",\"supply_kind\":\"goods\",\"taxable_amount_minor\":-100},\"source_profile_id\":\"9007199254740995\"}",
+      "dependency": {
+        "saleJobId": "sale-job"
+      },
+      "intentSha256": "c6301e422d6448114fcf6ba0c9384505e2eb62e04b6000a2d8d483569b3760a2",
+      "frozen": {
+        "baseUrl": "https://sdk-fixture.invalid/qa",
+        "method": "POST",
+        "path": "/v1/supplies",
+        "query": "",
+        "semanticHeaders": {
+          "accept": "application/json",
+          "content-type": "application/json",
+          "x-vat-expected-context": "ctx_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "bodyLength": 650,
+        "bodySha256": "8269bfcde8673f1b78cbb69a25650b6d7af5753e88bf8cefc534f3b9b48f94b0",
+        "bodyUtf8": "{\"source_profile_id\":\"9007199254740995\",\"event\":{\"external_order_id\":\"fixture-order\",\"external_line_id\":\"line-é\",\"event_type\":\"refund\",\"event_version\":1,\"supply_date\":\"2026-06-16\",\"customer_type\":\"b2c\",\"supply_kind\":\"goods\",\"currency\":\"EUR\",\"currency_scale\":2,\"taxable_amount_minor\":-100,\"source_vat_amount_minor\":-19,\"gross_amount_minor\":-119,\"prices_include_tax\":false,\"excise_goods\":false,\"member_state_consumption\":\"FR\",\"supplier_establishment_country\":\"DE\",\"dispatch_country\":\"DE\",\"arrival_country\":\"FR\",\"evidence\":{\"fixture_observation\":false},\"external_event_id\":\"refund-é\"},\"original_supply_event_id\":\"00000000-0000-4000-8000-000000000021\"}",
+        "requestSha256": "efda42c904540ea8d3c214fa5034debaea902ce2793299509288019d40100ff6"
+      },
+      "responses": {
+        "accepted": {
+          "status": 201,
+          "bodyUtf8": "{\"id\":\"00000000-0000-4000-8000-000000000023\",\"result\":\"imported\",\"event_type\":\"refund\",\"source_profile_id\":\"9007199254740995\",\"source_id\":\"synthetic-source\",\"event_version\":\"1\",\"supply_date\":\"2026-06-16\",\"provenance\":\"api_committed_supply/v1\"}"
+        },
+        "duplicate": {
+          "status": 200,
+          "bodyUtf8": "{\"id\":\"00000000-0000-4000-8000-000000000023\",\"result\":\"duplicate\",\"event_type\":\"refund\",\"source_profile_id\":\"9007199254740995\",\"source_id\":\"synthetic-source\",\"event_version\":\"1\",\"supply_date\":\"2026-06-16\",\"provenance\":\"api_committed_supply/v1\"}"
+        }
+      }
+    },
+    {
+      "id": "refund-padded",
+      "inputBodyUtf8": "{\"source_profile_id\":\"9007199254740995\",\"event\":{\"external_order_id\":\"fixture-order\",\"external_line_id\":\"line-é\",\"event_type\":\"refund\",\"event_version\":1,\"supply_date\":\"2026-06-16\",\"customer_type\":\"b2c\",\"supply_kind\":\"goods\",\"currency\":\"EUR\",\"currency_scale\":2,\"taxable_amount_minor\":-100,\"source_vat_amount_minor\":-19,\"gross_amount_minor\":-119,\"prices_include_tax\":false,\"excise_goods\":false,\"member_state_consumption\":\"FR\",\"supplier_establishment_country\":\"DE\",\"dispatch_country\":\"DE\",\"arrival_country\":\"FR\",\"evidence\":{\"fixture_observation\":false},\"external_event_id\":\"refund-é　\"}}",
+      "normalizedBodyUtf8": "{\"event\":{\"arrival_country\":\"FR\",\"currency\":\"EUR\",\"currency_scale\":2,\"customer_type\":\"b2c\",\"dispatch_country\":\"DE\",\"event_type\":\"refund\",\"event_version\":1,\"evidence\":{\"fixture_observation\":false},\"excise_goods\":false,\"external_event_id\":\"refund-é\",\"external_line_id\":\"line-é\",\"external_order_id\":\"fixture-order\",\"gross_amount_minor\":-119,\"member_state_consumption\":\"FR\",\"prices_include_tax\":false,\"source_vat_amount_minor\":-19,\"supplier_establishment_country\":\"DE\",\"supply_date\":\"2026-06-16\",\"supply_kind\":\"goods\",\"taxable_amount_minor\":-100},\"source_profile_id\":\"9007199254740995\"}",
+      "dependency": {
+        "saleJobId": "sale-job"
+      },
+      "intentSha256": "c6301e422d6448114fcf6ba0c9384505e2eb62e04b6000a2d8d483569b3760a2"
+    },
+    {
+      "id": "refund-other-sale",
+      "inputBodyUtf8": "{\"source_profile_id\":\"9007199254740995\",\"event\":{\"external_order_id\":\"fixture-order\",\"external_line_id\":\"line-é\",\"event_type\":\"refund\",\"event_version\":1,\"supply_date\":\"2026-06-16\",\"customer_type\":\"b2c\",\"supply_kind\":\"goods\",\"currency\":\"EUR\",\"currency_scale\":2,\"taxable_amount_minor\":-100,\"source_vat_amount_minor\":-19,\"gross_amount_minor\":-119,\"prices_include_tax\":false,\"excise_goods\":false,\"member_state_consumption\":\"FR\",\"supplier_establishment_country\":\"DE\",\"dispatch_country\":\"DE\",\"arrival_country\":\"FR\",\"evidence\":{\"fixture_observation\":false},\"external_event_id\":\"refund-é\"}}",
+      "normalizedBodyUtf8": "{\"event\":{\"arrival_country\":\"FR\",\"currency\":\"EUR\",\"currency_scale\":2,\"customer_type\":\"b2c\",\"dispatch_country\":\"DE\",\"event_type\":\"refund\",\"event_version\":1,\"evidence\":{\"fixture_observation\":false},\"excise_goods\":false,\"external_event_id\":\"refund-é\",\"external_line_id\":\"line-é\",\"external_order_id\":\"fixture-order\",\"gross_amount_minor\":-119,\"member_state_consumption\":\"FR\",\"prices_include_tax\":false,\"source_vat_amount_minor\":-19,\"supplier_establishment_country\":\"DE\",\"supply_date\":\"2026-06-16\",\"supply_kind\":\"goods\",\"taxable_amount_minor\":-100},\"source_profile_id\":\"9007199254740995\"}",
+      "dependency": {
+        "saleJobId": "other-sale-job"
+      },
+      "intentSha256": "e3b945e2cf5de935b2fec6cfe9a0a5e6c49edb59e549a23dbb683f69788afa2e"
+    },
+    {
+      "id": "sale-unverified-profile-default",
+      "inputBodyUtf8": "{\"source_profile_id\":\"9007199254740995\",\"event\":{\"external_order_id\":\"fixture-order\",\"external_line_id\":\"line-é\",\"event_type\":\"sale\",\"event_version\":9007199254740993,\"supply_date\":\"2026-06-15\",\"customer_type\":\"b2c\",\"supply_kind\":\"goods\",\"currency\":\"EUR\",\"currency_scale\":2,\"taxable_amount_minor\":9007199254740993,\"source_vat_amount_minor\":19,\"gross_amount_minor\":9007199254741012,\"prices_include_tax\":false,\"excise_goods\":false,\"member_state_consumption\":\"FR\",\"dispatch_country\":\"DE\",\"arrival_country\":\"FR\",\"evidence\":{\"fixture_observation\":false}}}",
+      "normalizedBodyUtf8": "{\"event\":{\"arrival_country\":\"FR\",\"currency\":\"EUR\",\"currency_scale\":2,\"customer_type\":\"b2c\",\"dispatch_country\":\"DE\",\"event_type\":\"sale\",\"event_version\":9007199254740993,\"evidence\":{\"fixture_observation\":false},\"excise_goods\":false,\"external_line_id\":\"line-é\",\"external_order_id\":\"fixture-order\",\"gross_amount_minor\":9007199254741012,\"member_state_consumption\":\"FR\",\"prices_include_tax\":false,\"source_vat_amount_minor\":19,\"supply_date\":\"2026-06-15\",\"supply_kind\":\"goods\",\"taxable_amount_minor\":9007199254740993},\"source_profile_id\":\"9007199254740995\"}",
+      "dependency": null,
+      "intentSha256": "8968efd93692d1702f6fa36dd794e4834671d354e7509078da72c7846879d1e6"
+    },
+    {
+      "id": "refund-next",
+      "inputBodyUtf8": "{\"event\":{\"arrival_country\":\"FR\",\"currency\":\"EUR\",\"currency_scale\":2,\"customer_type\":\"b2c\",\"dispatch_country\":\"DE\",\"event_type\":\"refund\",\"event_version\":2,\"evidence\":{\"fixture_observation\":false},\"excise_goods\":false,\"external_event_id\":\"refund-é\",\"external_line_id\":\"line-é\",\"external_order_id\":\"fixture-order\",\"gross_amount_minor\":-119,\"member_state_consumption\":\"FR\",\"prices_include_tax\":false,\"source_vat_amount_minor\":-19,\"supplier_establishment_country\":\"DE\",\"supply_date\":\"2026-06-16\",\"supply_kind\":\"goods\",\"taxable_amount_minor\":-100},\"source_profile_id\":\"9007199254740995\"}",
+      "normalizedBodyUtf8": "{\"event\":{\"arrival_country\":\"FR\",\"currency\":\"EUR\",\"currency_scale\":2,\"customer_type\":\"b2c\",\"dispatch_country\":\"DE\",\"event_type\":\"refund\",\"event_version\":2,\"evidence\":{\"fixture_observation\":false},\"excise_goods\":false,\"external_event_id\":\"refund-é\",\"external_line_id\":\"line-é\",\"external_order_id\":\"fixture-order\",\"gross_amount_minor\":-119,\"member_state_consumption\":\"FR\",\"prices_include_tax\":false,\"source_vat_amount_minor\":-19,\"supplier_establishment_country\":\"DE\",\"supply_date\":\"2026-06-16\",\"supply_kind\":\"goods\",\"taxable_amount_minor\":-100},\"source_profile_id\":\"9007199254740995\"}",
+      "dependency": {
+        "saleJobId": "sale-job"
+      },
+      "intentSha256": "d85ca9fdaca922795b83db7339dafc6d8e89420f5a017fee8c9a3c84e4629622"
+    },
+    {
+      "id": "refund-next-changed-type",
+      "inputBodyUtf8": "{\"event\":{\"arrival_country\":\"FR\",\"currency\":\"EUR\",\"currency_scale\":2,\"customer_type\":\"b2c\",\"dispatch_country\":\"DE\",\"event_type\":\"credit_note\",\"event_version\":2,\"evidence\":{\"fixture_observation\":false},\"excise_goods\":false,\"external_event_id\":\"refund-é\",\"external_line_id\":\"line-é\",\"external_order_id\":\"fixture-order\",\"gross_amount_minor\":-119,\"member_state_consumption\":\"FR\",\"prices_include_tax\":false,\"source_vat_amount_minor\":-19,\"supplier_establishment_country\":\"DE\",\"supply_date\":\"2026-06-16\",\"supply_kind\":\"goods\",\"taxable_amount_minor\":-100},\"source_profile_id\":\"9007199254740995\"}",
+      "normalizedBodyUtf8": "{\"event\":{\"arrival_country\":\"FR\",\"currency\":\"EUR\",\"currency_scale\":2,\"customer_type\":\"b2c\",\"dispatch_country\":\"DE\",\"event_type\":\"credit_note\",\"event_version\":2,\"evidence\":{\"fixture_observation\":false},\"excise_goods\":false,\"external_event_id\":\"refund-é\",\"external_line_id\":\"line-é\",\"external_order_id\":\"fixture-order\",\"gross_amount_minor\":-119,\"member_state_consumption\":\"FR\",\"prices_include_tax\":false,\"source_vat_amount_minor\":-19,\"supplier_establishment_country\":\"DE\",\"supply_date\":\"2026-06-16\",\"supply_kind\":\"goods\",\"taxable_amount_minor\":-100},\"source_profile_id\":\"9007199254740995\"}",
+      "dependency": {
+        "saleJobId": "sale-job"
+      },
+      "intentSha256": "50a0542905a6e2a815e889a49058521560db28bc1d92d4abfe6302363fc9831e"
+    },
+    {
+      "id": "refund-next-changed-anchor",
+      "inputBodyUtf8": "{\"event\":{\"arrival_country\":\"FR\",\"currency\":\"EUR\",\"currency_scale\":2,\"customer_type\":\"b2c\",\"dispatch_country\":\"DE\",\"event_type\":\"refund\",\"event_version\":2,\"evidence\":{\"fixture_observation\":false},\"excise_goods\":false,\"external_event_id\":\"refund-é\",\"external_line_id\":\"line-é\",\"external_order_id\":\"fixture-order\",\"gross_amount_minor\":-119,\"member_state_consumption\":\"FR\",\"prices_include_tax\":false,\"source_vat_amount_minor\":-19,\"supplier_establishment_country\":\"DE\",\"supply_date\":\"2026-06-16\",\"supply_kind\":\"goods\",\"taxable_amount_minor\":-100},\"source_profile_id\":\"9007199254740995\"}",
+      "normalizedBodyUtf8": "{\"event\":{\"arrival_country\":\"FR\",\"currency\":\"EUR\",\"currency_scale\":2,\"customer_type\":\"b2c\",\"dispatch_country\":\"DE\",\"event_type\":\"refund\",\"event_version\":2,\"evidence\":{\"fixture_observation\":false},\"excise_goods\":false,\"external_event_id\":\"refund-é\",\"external_line_id\":\"line-é\",\"external_order_id\":\"fixture-order\",\"gross_amount_minor\":-119,\"member_state_consumption\":\"FR\",\"prices_include_tax\":false,\"source_vat_amount_minor\":-19,\"supplier_establishment_country\":\"DE\",\"supply_date\":\"2026-06-16\",\"supply_kind\":\"goods\",\"taxable_amount_minor\":-100},\"source_profile_id\":\"9007199254740995\"}",
+      "dependency": {
+        "saleJobId": "other-sale-job"
+      },
+      "intentSha256": "f0a7ecd82b189be150aadf428a0025c0590ab89ee09096815cc92f73a81cc8b1"
+    },
+    {
+      "id": "refund-next-changed-sale-revision",
+      "inputBodyUtf8": "{\"event\":{\"arrival_country\":\"FR\",\"currency\":\"EUR\",\"currency_scale\":2,\"customer_type\":\"b2c\",\"dispatch_country\":\"DE\",\"event_type\":\"refund\",\"event_version\":2,\"evidence\":{\"fixture_observation\":false},\"excise_goods\":false,\"external_event_id\":\"refund-é\",\"external_line_id\":\"line-é\",\"external_order_id\":\"fixture-order\",\"gross_amount_minor\":-119,\"member_state_consumption\":\"FR\",\"prices_include_tax\":false,\"source_vat_amount_minor\":-19,\"supplier_establishment_country\":\"DE\",\"supply_date\":\"2026-06-16\",\"supply_kind\":\"goods\",\"taxable_amount_minor\":-100},\"source_profile_id\":\"9007199254740995\"}",
+      "normalizedBodyUtf8": "{\"event\":{\"arrival_country\":\"FR\",\"currency\":\"EUR\",\"currency_scale\":2,\"customer_type\":\"b2c\",\"dispatch_country\":\"DE\",\"event_type\":\"refund\",\"event_version\":2,\"evidence\":{\"fixture_observation\":false},\"excise_goods\":false,\"external_event_id\":\"refund-é\",\"external_line_id\":\"line-é\",\"external_order_id\":\"fixture-order\",\"gross_amount_minor\":-119,\"member_state_consumption\":\"FR\",\"prices_include_tax\":false,\"source_vat_amount_minor\":-19,\"supplier_establishment_country\":\"DE\",\"supply_date\":\"2026-06-16\",\"supply_kind\":\"goods\",\"taxable_amount_minor\":-100},\"source_profile_id\":\"9007199254740995\"}",
+      "dependency": {
+        "saleJobId": "newer-sale-job"
+      },
+      "intentSha256": "ea63378f6ac523cf4edc3a9766ee30b0740d8219a6415ccee6fff0400793e1f6"
+    }
+  ],
+  "referenceCases": [
+    {
+      "id": "ascii-160",
+      "fields": [
+        "external_order_id",
+        "external_line_id",
+        "external_event_id"
+      ],
+      "input": {
+        "kind": "repeat",
+        "unit": "a",
+        "count": 160
+      },
+      "expect": {
+        "outcome": "value",
+        "normalized": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "utf8Bytes": 160
+      }
+    },
+    {
+      "id": "ascii-161",
+      "fields": [
+        "external_order_id",
+        "external_line_id",
+        "external_event_id"
+      ],
+      "input": {
+        "kind": "repeat",
+        "unit": "a",
+        "count": 161
+      },
+      "expect": {
+        "outcome": "invalid"
+      }
+    },
+    {
+      "id": "two-byte-80",
+      "fields": [
+        "external_order_id",
+        "external_line_id",
+        "external_event_id"
+      ],
+      "input": {
+        "kind": "repeat",
+        "unit": "é",
+        "count": 80
+      },
+      "expect": {
+        "outcome": "value",
+        "normalized": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+        "utf8Bytes": 160
+      }
+    },
+    {
+      "id": "two-byte-81",
+      "fields": [
+        "external_order_id",
+        "external_line_id",
+        "external_event_id"
+      ],
+      "input": {
+        "kind": "repeat",
+        "unit": "é",
+        "count": 81
+      },
+      "expect": {
+        "outcome": "invalid"
+      }
+    },
+    {
+      "id": "four-byte-40",
+      "fields": [
+        "external_order_id",
+        "external_line_id",
+        "external_event_id"
+      ],
+      "input": {
+        "kind": "repeat",
+        "unit": "😀",
+        "count": 40
+      },
+      "expect": {
+        "outcome": "value",
+        "normalized": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+        "utf8Bytes": 160
+      }
+    },
+    {
+      "id": "four-byte-41",
+      "fields": [
+        "external_order_id",
+        "external_line_id",
+        "external_event_id"
+      ],
+      "input": {
+        "kind": "repeat",
+        "unit": "😀",
+        "count": 41
+      },
+      "expect": {
+        "outcome": "invalid"
+      }
+    },
+    {
+      "id": "trim-before-byte-limit",
+      "fields": [
+        "external_order_id",
+        "external_line_id",
+        "external_event_id"
+      ],
+      "input": {
+        "kind": "repeat",
+        "unit": "a",
+        "count": 160,
+        "prefix": "\t ",
+        "suffix": " 　 "
+      },
+      "expect": {
+        "outcome": "value",
+        "normalized": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "utf8Bytes": 160
+      }
+    },
+    {
+      "id": "go-space-not-js-bom",
+      "fields": [
+        "external_order_id",
+        "external_line_id",
+        "external_event_id"
+      ],
+      "input": {
+        "kind": "text",
+        "text": " ﻿ID"
+      },
+      "expect": {
+        "outcome": "value",
+        "normalized": "﻿ID",
+        "utf8Bytes": 5
+      }
+    },
+    {
+      "id": "case-and-interior",
+      "fields": [
+        "external_order_id",
+        "external_line_id",
+        "external_event_id"
+      ],
+      "input": {
+        "kind": "text",
+        "text": " Or Der\tX "
+      },
+      "expect": {
+        "outcome": "value",
+        "normalized": "Or Der\tX",
+        "utf8Bytes": 8
+      }
+    },
+    {
+      "id": "no-unicode-composition",
+      "fields": [
+        "external_order_id",
+        "external_line_id",
+        "external_event_id"
+      ],
+      "input": {
+        "kind": "text",
+        "text": " é "
+      },
+      "expect": {
+        "outcome": "value",
+        "normalized": "é",
+        "utf8Bytes": 3
+      }
+    },
+    {
+      "id": "nul",
+      "fields": [
+        "external_order_id",
+        "external_line_id",
+        "external_event_id"
+      ],
+      "input": {
+        "kind": "text",
+        "text": "fixture\u0000x"
+      },
+      "expect": {
+        "outcome": "invalid"
+      }
+    },
+    {
+      "id": "malformed-utf8",
+      "fields": [
+        "external_order_id",
+        "external_line_id",
+        "external_event_id"
+      ],
+      "input": {
+        "kind": "utf8_hex",
+        "hex": "f0288cbc"
+      },
+      "expect": {
+        "outcome": "invalid"
+      }
+    },
+    {
+      "id": "unpaired-utf16",
+      "fields": [
+        "external_order_id",
+        "external_line_id",
+        "external_event_id"
+      ],
+      "input": {
+        "kind": "utf16_units",
+        "units": [
+          "0061",
+          "D800"
+        ]
+      },
+      "expect": {
+        "outcome": "invalid"
+      }
+    },
+    {
+      "id": "blank-required",
+      "fields": [
+        "external_order_id",
+        "external_line_id",
+        "external_event_id"
+      ],
+      "input": {
+        "kind": "text",
+        "text": " \t "
+      },
+      "expect": {
+        "outcome": "invalid"
+      }
+    },
+    {
+      "id": "sale-event-omitted",
+      "fields": [
+        "external_event_id"
+      ],
+      "eventType": "sale",
+      "input": {
+        "kind": "absent"
+      },
+      "expect": {
+        "outcome": "absent"
+      }
+    },
+    {
+      "id": "sale-event-null",
+      "fields": [
+        "external_event_id"
+      ],
+      "eventType": "sale",
+      "input": {
+        "kind": "null"
+      },
+      "expect": {
+        "outcome": "absent"
+      }
+    },
+    {
+      "id": "sale-event-blank",
+      "fields": [
+        "external_event_id"
+      ],
+      "eventType": "sale",
+      "input": {
+        "kind": "text",
+        "text": " \t "
+      },
+      "expect": {
+        "outcome": "absent"
+      }
+    },
+    {
+      "id": "sale-event-nonempty",
+      "fields": [
+        "external_event_id"
+      ],
+      "eventType": "sale",
+      "input": {
+        "kind": "text",
+        "text": "not-sale"
+      },
+      "expect": {
+        "outcome": "invalid"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "offline-persist-restart",
+      "purpose": "Enqueue and restart without secrets or upstream availability.",
+      "policy": "default-fail-closed",
+      "steps": [
+        {
+          "action": "network",
+          "args": {
+            "available": false
+          },
+          "expect": {
+            "result": "offline"
+          }
+        },
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "sale",
+            "asJob": "sale-job"
+          },
+          "expect": {
+            "result": "queued",
+            "jobs": 1,
+            "keyResolutions": 0,
+            "posts": 0
+          }
+        },
+        {
+          "action": "restart",
+          "args": {},
+          "expect": {
+            "result": "restored",
+            "jobs": 1
+          }
+        },
+        {
+          "action": "worker_turn",
+          "args": {
+            "job": "sale-job",
+            "fault": "preflight_unavailable"
+          },
+          "expect": {
+            "result": "retry_scheduled",
+            "posts": 0,
+            "preflights": 1
+          }
+        },
+        {
+          "action": "network",
+          "args": {
+            "available": true
+          },
+          "expect": {
+            "result": "online"
+          }
+        },
+        {
+          "action": "advance_clock",
+          "args": {
+            "milliseconds": 1000
+          },
+          "expect": {
+            "result": "advanced"
+          }
+        },
+        {
+          "action": "worker_turn",
+          "args": {
+            "job": "sale-job",
+            "fault": "accepted"
+          },
+          "expect": {
+            "result": "delivered",
+            "posts": 1,
+            "remoteEffects": 1,
+            "receiptId": "00000000-0000-4000-8000-000000000021"
+          }
+        }
+      ]
+    },
+    {
+      "id": "concurrent-enqueue-coalesces",
+      "purpose": "Two connections race normalized equivalent inputs against one unique key.",
+      "policy": "default-fail-closed",
+      "steps": [
+        {
+          "action": "enqueue_race",
+          "args": {
+            "vectors": [
+              "sale",
+              "sale-padded"
+            ],
+            "aliases": [
+              "sale-job",
+              "repeat-job"
+            ]
+          },
+          "expect": {
+            "result": "same_job",
+            "jobs": 1,
+            "sameJobAs": "sale-job",
+            "posts": 0
+          }
+        },
+        {
+          "action": "restart",
+          "args": {},
+          "expect": {
+            "result": "restored",
+            "jobs": 1
+          }
+        },
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "sale-padded",
+            "asJob": "sale-job"
+          },
+          "expect": {
+            "result": "same_job",
+            "jobs": 1,
+            "sameJobAs": "sale-job",
+            "attempts": 0,
+            "posts": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "same-revision-conflict",
+      "purpose": "Known false, explicit null, absence and changed money are distinct intents.",
+      "policy": "default-fail-closed",
+      "steps": [
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "sale",
+            "asJob": "sale-job"
+          },
+          "expect": {
+            "result": "queued",
+            "jobs": 1
+          }
+        },
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "same-revision-changed",
+            "asJob": "sale-job"
+          },
+          "expect": {
+            "result": "intent_conflict",
+            "jobs": 1,
+            "posts": 0,
+            "attempts": 0
+          }
+        },
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "same-revision-null",
+            "asJob": "sale-job"
+          },
+          "expect": {
+            "result": "intent_conflict",
+            "jobs": 1,
+            "posts": 0
+          }
+        },
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "same-revision-omitted",
+            "asJob": "sale-job"
+          },
+          "expect": {
+            "result": "intent_conflict",
+            "jobs": 1,
+            "posts": 0
+          }
+        },
+        {
+          "action": "worker_turn",
+          "args": {
+            "job": "sale-job",
+            "fault": "accepted"
+          },
+          "expect": {
+            "result": "delivered",
+            "posts": 1,
+            "remoteEffects": 1,
+            "receiptId": "00000000-0000-4000-8000-000000000021"
+          }
+        }
+      ]
+    },
+    {
+      "id": "racing-different-intents",
+      "purpose": "A committed winner cannot be overwritten by a concurrent different amount.",
+      "policy": "default-fail-closed",
+      "steps": [
+        {
+          "action": "enqueue_race",
+          "args": {
+            "vectors": [
+              "sale",
+              "same-revision-changed"
+            ],
+            "aliases": [
+              "sale-job",
+              "conflict"
+            ],
+            "firstCommits": true
+          },
+          "expect": {
+            "result": "intent_conflict",
+            "jobs": 1,
+            "posts": 0,
+            "retainedVector": "sale"
+          }
+        }
+      ]
+    },
+    {
+      "id": "lost-local-acknowledgement",
+      "purpose": "A lost COMMIT acknowledgement is reconciled with the same normalized input.",
+      "policy": "default-fail-closed",
+      "steps": [
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "sale",
+            "asJob": "sale-job",
+            "fault": "drop_commit_ack"
+          },
+          "expect": {
+            "result": "local_outcome_unknown",
+            "jobs": 1,
+            "posts": 0
+          }
+        },
+        {
+          "action": "restart",
+          "args": {},
+          "expect": {
+            "result": "restored",
+            "jobs": 1
+          }
+        },
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "sale-padded",
+            "asJob": "sale-job"
+          },
+          "expect": {
+            "result": "same_job",
+            "jobs": 1,
+            "sameJobAs": "sale-job",
+            "posts": 0
+          }
+        },
+        {
+          "action": "worker_turn",
+          "args": {
+            "job": "sale-job",
+            "fault": "accepted"
+          },
+          "expect": {
+            "result": "delivered",
+            "posts": 1,
+            "receiptId": "00000000-0000-4000-8000-000000000021"
+          }
+        }
+      ]
+    },
+    {
+      "id": "outbox-atomic-rollback",
+      "purpose": "One application transaction rolls back both business and recorded delivery intent.",
+      "policy": "default-fail-closed",
+      "steps": [
+        {
+          "action": "application_transaction",
+          "args": {
+            "vector": "sale",
+            "decision": "rollback"
+          },
+          "expect": {
+            "result": "rolled_back",
+            "businessRows": 0,
+            "jobs": 0,
+            "posts": 0
+          }
+        },
+        {
+          "action": "application_transaction",
+          "args": {
+            "vector": "sale",
+            "decision": "commit",
+            "asJob": "sale-job"
+          },
+          "expect": {
+            "result": "queued",
+            "businessRows": 1,
+            "jobs": 1,
+            "posts": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "separate-outbox-relay-recovery",
+      "purpose": "A local merchant outbox survives a lost acknowledgement across stores.",
+      "policy": "default-fail-closed",
+      "steps": [
+        {
+          "action": "merchant_outbox",
+          "args": {
+            "vector": "sale"
+          },
+          "expect": {
+            "result": "intent_committed",
+            "businessRows": 1,
+            "outboxPending": 1,
+            "jobs": 0,
+            "posts": 0
+          }
+        },
+        {
+          "action": "relay",
+          "args": {
+            "vector": "sale",
+            "asJob": "sale-job",
+            "fault": "drop_commit_ack"
+          },
+          "expect": {
+            "result": "local_outcome_unknown",
+            "outboxPending": 1,
+            "jobs": 1,
+            "posts": 0
+          }
+        },
+        {
+          "action": "restart",
+          "args": {},
+          "expect": {
+            "result": "restored",
+            "jobs": 1,
+            "outboxPending": 1
+          }
+        },
+        {
+          "action": "relay",
+          "args": {
+            "vector": "sale",
+            "asJob": "sale-job"
+          },
+          "expect": {
+            "result": "same_job",
+            "outboxPending": 0,
+            "jobs": 1,
+            "sameJobAs": "sale-job",
+            "posts": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "storage-full-and-duplicate",
+      "purpose": "Capacity refuses new work without losing existing dedupe or using memory fallback.",
+      "policy": "default-fail-closed",
+      "steps": [
+        {
+          "action": "capacity",
+          "args": {
+            "jobs": 1
+          },
+          "expect": {
+            "result": "configured"
+          }
+        },
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "sale",
+            "asJob": "sale-job"
+          },
+          "expect": {
+            "result": "queued",
+            "jobs": 1
+          }
+        },
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "sale-independent",
+            "asJob": "other-sale-job"
+          },
+          "expect": {
+            "result": "capacity_exceeded",
+            "jobs": 1,
+            "posts": 0
+          }
+        },
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "sale-padded",
+            "asJob": "sale-job"
+          },
+          "expect": {
+            "result": "same_job",
+            "jobs": 1,
+            "sameJobAs": "sale-job",
+            "posts": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "storage-unavailable",
+      "purpose": "A definite persistence failure can never produce a queued acknowledgement.",
+      "policy": "default-fail-closed",
+      "steps": [
+        {
+          "action": "storage",
+          "args": {
+            "available": false
+          },
+          "expect": {
+            "result": "unavailable"
+          }
+        },
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "sale",
+            "asJob": "sale-job"
+          },
+          "expect": {
+            "result": "storage_unavailable",
+            "jobs": 0,
+            "posts": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "remote-ack-loss-upgrade-refund",
+      "purpose": "Preserve v1 intent and wire across software/serializer upgrade and resolve the refund once.",
+      "policy": "fixture-continuation",
+      "steps": [
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "sale",
+            "asJob": "sale-job"
+          },
+          "expect": {
+            "result": "queued",
+            "jobs": 1
+          }
+        },
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "refund",
+            "asJob": "refund-job"
+          },
+          "expect": {
+            "result": "waiting_dependency",
+            "jobs": 2,
+            "posts": 0
+          }
+        },
+        {
+          "action": "worker_turn",
+          "args": {
+            "job": "refund-job"
+          },
+          "expect": {
+            "result": "waiting_dependency",
+            "posts": 0,
+            "preflights": 0
+          }
+        },
+        {
+          "action": "worker_turn",
+          "args": {
+            "job": "sale-job",
+            "fault": "remote_commit_then_drop_response"
+          },
+          "expect": {
+            "result": "retry_scheduled",
+            "posts": 1,
+            "remoteEffects": 1,
+            "attempts": 1,
+            "frozenAs": "sale"
+          }
+        },
+        {
+          "action": "upgrade",
+          "args": {
+            "readerVersion": 2,
+            "newSerializer": "fixture-v2"
+          },
+          "expect": {
+            "result": "compatible",
+            "frozenAs": "sale"
+          }
+        },
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "sale-padded",
+            "asJob": "sale-job"
+          },
+          "expect": {
+            "result": "same_job",
+            "jobs": 2,
+            "sameJobAs": "sale-job",
+            "attempts": 1
+          }
+        },
+        {
+          "action": "advance_clock",
+          "args": {
+            "milliseconds": 1000
+          },
+          "expect": {
+            "result": "advanced"
+          }
+        },
+        {
+          "action": "worker_turn",
+          "args": {
+            "job": "sale-job",
+            "fault": "duplicate"
+          },
+          "expect": {
+            "result": "delivered",
+            "posts": 2,
+            "remoteEffects": 1,
+            "receiptId": "00000000-0000-4000-8000-000000000021",
+            "frozenAs": "sale"
+          }
+        },
+        {
+          "action": "worker_turn",
+          "args": {
+            "job": "refund-job",
+            "fault": "accepted"
+          },
+          "expect": {
+            "result": "delivered",
+            "posts": 3,
+            "remoteEffects": 2,
+            "receiptId": "00000000-0000-4000-8000-000000000023",
+            "originalSaleId": "00000000-0000-4000-8000-000000000021",
+            "frozenAs": "refund"
+          }
+        },
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "refund-padded",
+            "asJob": "refund-job"
+          },
+          "expect": {
+            "result": "same_job",
+            "jobs": 2,
+            "sameJobAs": "refund-job",
+            "posts": 3
+          }
+        },
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "sale-independent",
+            "asJob": "other-sale-job"
+          },
+          "expect": {
+            "result": "queued",
+            "jobs": 3,
+            "posts": 3
+          }
+        },
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "refund-other-sale",
+            "asJob": "refund-job"
+          },
+          "expect": {
+            "result": "series_conflict",
+            "jobs": 3,
+            "posts": 3,
+            "loserGuardTouches": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "unknown-replay-horizon",
+      "purpose": "Default policy preserves unknown outcome after remote acknowledgement loss.",
+      "policy": "default-fail-closed",
+      "steps": [
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "sale",
+            "asJob": "sale-job"
+          },
+          "expect": {
+            "result": "queued",
+            "jobs": 1
+          }
+        },
+        {
+          "action": "worker_turn",
+          "args": {
+            "job": "sale-job",
+            "fault": "remote_commit_then_drop_response"
+          },
+          "expect": {
+            "result": "outcome_unknown",
+            "posts": 1,
+            "remoteEffects": 1
+          }
+        },
+        {
+          "action": "restart",
+          "args": {},
+          "expect": {
+            "result": "restored",
+            "jobs": 1
+          }
+        },
+        {
+          "action": "worker_turn",
+          "args": {
+            "job": "sale-job"
+          },
+          "expect": {
+            "result": "outcome_unknown",
+            "posts": 1,
+            "remoteEffects": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "expired-replay-horizon",
+      "purpose": "A previously allowed ambiguous retry cannot dispatch beyond the enrolled limit.",
+      "policy": "fixture-continuation",
+      "steps": [
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "sale",
+            "asJob": "sale-job"
+          },
+          "expect": {
+            "result": "queued"
+          }
+        },
+        {
+          "action": "worker_turn",
+          "args": {
+            "job": "sale-job",
+            "fault": "remote_commit_then_drop_response"
+          },
+          "expect": {
+            "result": "retry_scheduled",
+            "posts": 1,
+            "remoteEffects": 1
+          }
+        },
+        {
+          "action": "advance_clock",
+          "args": {
+            "milliseconds": 60001
+          },
+          "expect": {
+            "result": "advanced"
+          }
+        },
+        {
+          "action": "worker_turn",
+          "args": {
+            "job": "sale-job"
+          },
+          "expect": {
+            "result": "outcome_unknown",
+            "posts": 1,
+            "remoteEffects": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "retry-after-horizon",
+      "purpose": "A server hint beyond the job horizon does not cause an early retry.",
+      "policy": "fixture-continuation",
+      "steps": [
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "sale",
+            "asJob": "sale-job"
+          },
+          "expect": {
+            "result": "queued"
+          }
+        },
+        {
+          "action": "advance_clock",
+          "args": {
+            "milliseconds": 90000
+          },
+          "expect": {
+            "result": "advanced"
+          }
+        },
+        {
+          "action": "worker_turn",
+          "args": {
+            "job": "sale-job",
+            "fault": "http_429_retry_after_120"
+          },
+          "expect": {
+            "result": "needs_attention",
+            "posts": 1,
+            "remoteEffects": 0,
+            "attempts": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "fenced-concurrent-worker",
+      "purpose": "Reclaim after lease expiry and reject a stale completion while preserving remote dedupe.",
+      "policy": "fixture-continuation",
+      "steps": [
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "sale",
+            "asJob": "sale-job"
+          },
+          "expect": {
+            "result": "queued"
+          }
+        },
+        {
+          "action": "claim",
+          "args": {
+            "job": "sale-job",
+            "worker": "a"
+          },
+          "expect": {
+            "result": "leased",
+            "epoch": 1
+          }
+        },
+        {
+          "action": "begin_dispatch",
+          "args": {
+            "job": "sale-job",
+            "worker": "a",
+            "fault": "remote_commit_hold_response"
+          },
+          "expect": {
+            "result": "response_held",
+            "posts": 1,
+            "remoteEffects": 1,
+            "frozenAs": "sale",
+            "epoch": 1
+          }
+        },
+        {
+          "action": "advance_clock",
+          "args": {
+            "milliseconds": 5001
+          },
+          "expect": {
+            "result": "advanced"
+          }
+        },
+        {
+          "action": "claim",
+          "args": {
+            "job": "sale-job",
+            "worker": "b"
+          },
+          "expect": {
+            "result": "leased",
+            "epoch": 2
+          }
+        },
+        {
+          "action": "complete_held",
+          "args": {
+            "job": "sale-job",
+            "worker": "a"
+          },
+          "expect": {
+            "result": "stale_fence",
+            "localWrites": 0
+          }
+        },
+        {
+          "action": "begin_dispatch",
+          "args": {
+            "job": "sale-job",
+            "worker": "b",
+            "fault": "duplicate"
+          },
+          "expect": {
+            "result": "delivered",
+            "posts": 2,
+            "remoteEffects": 1,
+            "receiptId": "00000000-0000-4000-8000-000000000021",
+            "epoch": 2,
+            "frozenAs": "sale"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ordered-revisions-independent-progress",
+      "purpose": "Blocked lower version holds its series while another family progresses.",
+      "policy": "default-fail-closed",
+      "steps": [
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "sale",
+            "asJob": "sale-job"
+          },
+          "expect": {
+            "result": "queued"
+          }
+        },
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "sale-newer",
+            "asJob": "newer-job"
+          },
+          "expect": {
+            "result": "queued",
+            "jobs": 2
+          }
+        },
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "sale-independent",
+            "asJob": "other-sale-job"
+          },
+          "expect": {
+            "result": "queued",
+            "jobs": 3
+          }
+        },
+        {
+          "action": "worker_turn",
+          "args": {
+            "job": "newer-job"
+          },
+          "expect": {
+            "result": "waiting_predecessor",
+            "posts": 0
+          }
+        },
+        {
+          "action": "worker_turn",
+          "args": {
+            "job": "other-sale-job",
+            "fault": "accepted"
+          },
+          "expect": {
+            "result": "delivered",
+            "posts": 1,
+            "remoteEffects": 1
+          }
+        },
+        {
+          "action": "worker_turn",
+          "args": {
+            "job": "sale-job",
+            "fault": "accepted"
+          },
+          "expect": {
+            "result": "delivered",
+            "posts": 2,
+            "remoteEffects": 2
+          }
+        },
+        {
+          "action": "worker_turn",
+          "args": {
+            "job": "newer-job",
+            "fault": "accepted"
+          },
+          "expect": {
+            "result": "delivered",
+            "posts": 3,
+            "remoteEffects": 3
+          }
+        },
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "sale-unseen-older",
+            "asJob": "late-job"
+          },
+          "expect": {
+            "result": "ordering_conflict",
+            "jobs": 3,
+            "posts": 3
+          }
+        }
+      ]
+    },
+    {
+      "id": "failed-sale-keeps-refund-blocked",
+      "purpose": "A permanent filing-period conflict cannot release a linked correction.",
+      "policy": "default-fail-closed",
+      "steps": [
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "sale",
+            "asJob": "sale-job"
+          },
+          "expect": {
+            "result": "queued"
+          }
+        },
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "refund",
+            "asJob": "refund-job"
+          },
+          "expect": {
+            "result": "waiting_dependency",
+            "jobs": 2
+          }
+        },
+        {
+          "action": "worker_turn",
+          "args": {
+            "job": "sale-job",
+            "fault": "http_409_locked"
+          },
+          "expect": {
+            "result": "needs_attention",
+            "posts": 1,
+            "remoteEffects": 0
+          }
+        },
+        {
+          "action": "worker_turn",
+          "args": {
+            "job": "refund-job"
+          },
+          "expect": {
+            "result": "waiting_dependency",
+            "posts": 1,
+            "remoteEffects": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "wrong-context-and-scope",
+      "purpose": "Per-attempt preflight does not dispatch a mutation on a verified mismatch.",
+      "policy": "default-fail-closed",
+      "steps": [
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "sale",
+            "asJob": "sale-job"
+          },
+          "expect": {
+            "result": "queued"
+          }
+        },
+        {
+          "action": "worker_turn",
+          "args": {
+            "job": "sale-job",
+            "fault": "wrong_account"
+          },
+          "expect": {
+            "result": "paused",
+            "posts": 0,
+            "preflights": 1
+          }
+        },
+        {
+          "action": "operator_resume",
+          "args": {
+            "job": "sale-job"
+          },
+          "expect": {
+            "result": "queued"
+          }
+        },
+        {
+          "action": "worker_turn",
+          "args": {
+            "job": "sale-job",
+            "fault": "wrong_environment"
+          },
+          "expect": {
+            "result": "paused",
+            "posts": 0,
+            "preflights": 2
+          }
+        },
+        {
+          "action": "operator_resume",
+          "args": {
+            "job": "sale-job"
+          },
+          "expect": {
+            "result": "queued"
+          }
+        },
+        {
+          "action": "worker_turn",
+          "args": {
+            "job": "sale-job",
+            "fault": "insufficient_scope"
+          },
+          "expect": {
+            "result": "paused",
+            "posts": 0,
+            "preflights": 3
+          }
+        },
+        {
+          "action": "operator_resume",
+          "args": {
+            "job": "sale-job"
+          },
+          "expect": {
+            "result": "queued"
+          }
+        },
+        {
+          "action": "worker_turn",
+          "args": {
+            "job": "sale-job",
+            "fault": "wrong_destination"
+          },
+          "expect": {
+            "result": "paused",
+            "posts": 0,
+            "preflights": 3
+          }
+        },
+        {
+          "action": "operator_resume",
+          "args": {
+            "job": "sale-job"
+          },
+          "expect": {
+            "result": "queued"
+          }
+        },
+        {
+          "action": "worker_turn",
+          "args": {
+            "job": "sale-job",
+            "fault": "same_context_rotation"
+          },
+          "expect": {
+            "result": "delivered",
+            "posts": 1,
+            "preflights": 4,
+            "remoteEffects": 1,
+            "receiptId": "00000000-0000-4000-8000-000000000021"
+          }
+        }
+      ]
+    },
+    {
+      "id": "server-context-rejects",
+      "purpose": "Separately count a sent request rejected by the server assertion before business writes.",
+      "policy": "default-fail-closed",
+      "steps": [
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "sale",
+            "asJob": "sale-job"
+          },
+          "expect": {
+            "result": "queued"
+          }
+        },
+        {
+          "action": "worker_turn",
+          "args": {
+            "job": "sale-job",
+            "fault": "server_assertion_mismatch"
+          },
+          "expect": {
+            "result": "paused",
+            "posts": 1,
+            "preflights": 1,
+            "remoteEffects": 0,
+            "remoteJobs": 0,
+            "remoteJobItems": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "different-tenant-identity",
+      "purpose": "An identical external tuple in another trusted binding has a distinct local identity.",
+      "policy": "default-fail-closed",
+      "steps": [
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "sale",
+            "asJob": "sale-job"
+          },
+          "expect": {
+            "result": "queued"
+          }
+        },
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "sale",
+            "asJob": "tenant-b-job",
+            "binding": "tenant-b"
+          },
+          "expect": {
+            "result": "queued",
+            "jobs": 2,
+            "posts": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "profile-change-at-first-send",
+      "purpose": "Explicit historical facts survive profile change. Mutable defaults require review.",
+      "policy": "default-fail-closed",
+      "steps": [
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "sale",
+            "asJob": "sale-job"
+          },
+          "expect": {
+            "result": "queued"
+          }
+        },
+        {
+          "action": "profile_change",
+          "args": {
+            "supplierEstablishment": "NL",
+            "dispatch": "NL"
+          },
+          "expect": {
+            "result": "changed"
+          }
+        },
+        {
+          "action": "worker_turn",
+          "args": {
+            "job": "sale-job",
+            "fault": "accepted"
+          },
+          "expect": {
+            "result": "delivered",
+            "posts": 1,
+            "frozenAs": "sale",
+            "receiptId": "00000000-0000-4000-8000-000000000021"
+          }
+        },
+        {
+          "action": "profile_change",
+          "args": {
+            "supplierEstablishment": "DE",
+            "dispatch": "DE"
+          },
+          "expect": {
+            "result": "changed"
+          }
+        }
+      ]
+    },
+    {
+      "id": "profile-facts-missing",
+      "purpose": "A fresh request depending on a mutable default cannot claim event-time fidelity.",
+      "policy": "default-fail-closed",
+      "steps": [
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "sale-unverified-profile-default",
+            "asJob": "sale-job"
+          },
+          "expect": {
+            "result": "needs_attention",
+            "jobs": 1,
+            "posts": 0
+          }
+        },
+        {
+          "action": "profile_change",
+          "args": {
+            "supplierEstablishment": "NL",
+            "dispatch": "NL"
+          },
+          "expect": {
+            "result": "changed"
+          }
+        },
+        {
+          "action": "worker_turn",
+          "args": {
+            "job": "sale-job"
+          },
+          "expect": {
+            "result": "needs_attention",
+            "posts": 0,
+            "preflights": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "unsupported-record",
+      "purpose": "Quarantine an unsupported envelope and block a competing enqueue.",
+      "policy": "default-fail-closed",
+      "steps": [
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "sale",
+            "asJob": "sale-job"
+          },
+          "expect": {
+            "result": "queued"
+          }
+        },
+        {
+          "action": "record_fault",
+          "args": {
+            "job": "sale-job",
+            "fault": "unknown_envelope_version"
+          },
+          "expect": {
+            "result": "fault_injected"
+          }
+        },
+        {
+          "action": "worker_turn",
+          "args": {
+            "job": "sale-job"
+          },
+          "expect": {
+            "result": "quarantined",
+            "jobs": 1,
+            "posts": 0
+          }
+        },
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "sale-padded",
+            "asJob": "sale-job"
+          },
+          "expect": {
+            "result": "unsupported_record",
+            "jobs": 1,
+            "posts": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "corrupt-frozen-body",
+      "purpose": "Digest failure on a supported frozen record prevents any mutation dispatch.",
+      "policy": "default-fail-closed",
+      "steps": [
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "sale",
+            "asJob": "sale-job"
+          },
+          "expect": {
+            "result": "queued"
+          }
+        },
+        {
+          "action": "freeze",
+          "args": {
+            "job": "sale-job"
+          },
+          "expect": {
+            "result": "frozen",
+            "frozenAs": "sale",
+            "posts": 0
+          }
+        },
+        {
+          "action": "record_fault",
+          "args": {
+            "job": "sale-job",
+            "fault": "tampered_body"
+          },
+          "expect": {
+            "result": "fault_injected"
+          }
+        },
+        {
+          "action": "worker_turn",
+          "args": {
+            "job": "sale-job"
+          },
+          "expect": {
+            "result": "quarantined",
+            "posts": 0,
+            "preflights": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "receipt-retention-for-dependency",
+      "purpose": "Retain the original sale receipt while an unresolved refund references it.",
+      "policy": "default-fail-closed",
+      "steps": [
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "sale",
+            "asJob": "sale-job"
+          },
+          "expect": {
+            "result": "queued"
+          }
+        },
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "refund",
+            "asJob": "refund-job"
+          },
+          "expect": {
+            "result": "waiting_dependency",
+            "jobs": 2
+          }
+        },
+        {
+          "action": "worker_turn",
+          "args": {
+            "job": "sale-job",
+            "fault": "accepted"
+          },
+          "expect": {
+            "result": "delivered",
+            "posts": 1,
+            "receiptId": "00000000-0000-4000-8000-000000000021"
+          }
+        },
+        {
+          "action": "advance_clock",
+          "args": {
+            "milliseconds": 120001
+          },
+          "expect": {
+            "result": "advanced"
+          }
+        },
+        {
+          "action": "retention_scan",
+          "args": {
+            "job": "sale-job"
+          },
+          "expect": {
+            "result": "retained_dependency",
+            "jobs": 2,
+            "receiptId": "00000000-0000-4000-8000-000000000021",
+            "posts": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "interrupted-schema-migration",
+      "purpose": "A failed migration leaves an intact reader-compatible store and paused dispatch.",
+      "policy": "default-fail-closed",
+      "steps": [
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "sale",
+            "asJob": "sale-job"
+          },
+          "expect": {
+            "result": "queued"
+          }
+        },
+        {
+          "action": "upgrade",
+          "args": {
+            "readerVersion": 2,
+            "newSerializer": "fixture-v2",
+            "fault": "before_schema_commit"
+          },
+          "expect": {
+            "result": "migration_rolled_back",
+            "jobs": 1,
+            "posts": 0
+          }
+        },
+        {
+          "action": "worker_turn",
+          "args": {
+            "job": "sale-job"
+          },
+          "expect": {
+            "result": "paused",
+            "posts": 0
+          }
+        },
+        {
+          "action": "upgrade",
+          "args": {
+            "readerVersion": 1,
+            "newSerializer": "fixture-v1"
+          },
+          "expect": {
+            "result": "compatible",
+            "jobs": 1
+          }
+        },
+        {
+          "action": "worker_turn",
+          "args": {
+            "job": "sale-job",
+            "fault": "accepted"
+          },
+          "expect": {
+            "result": "delivered",
+            "posts": 1,
+            "receiptId": "00000000-0000-4000-8000-000000000021"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stale-generation-after-restore",
+      "purpose": "A stale worker cannot finalize against a restored generation.",
+      "policy": "default-fail-closed",
+      "steps": [
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "sale",
+            "asJob": "sale-job"
+          },
+          "expect": {
+            "result": "queued"
+          }
+        },
+        {
+          "action": "claim",
+          "args": {
+            "job": "sale-job",
+            "worker": "a"
+          },
+          "expect": {
+            "result": "leased",
+            "epoch": 1
+          }
+        },
+        {
+          "action": "begin_dispatch",
+          "args": {
+            "job": "sale-job",
+            "worker": "a",
+            "fault": "remote_commit_hold_response"
+          },
+          "expect": {
+            "result": "response_held",
+            "posts": 1,
+            "remoteEffects": 1,
+            "epoch": 1
+          }
+        },
+        {
+          "action": "restore",
+          "args": {
+            "confirmedReconciliation": false
+          },
+          "expect": {
+            "result": "paused",
+            "jobs": 1,
+            "posts": 1
+          }
+        },
+        {
+          "action": "complete_held",
+          "args": {
+            "job": "sale-job",
+            "worker": "a"
+          },
+          "expect": {
+            "result": "stale_fence",
+            "localWrites": 0,
+            "posts": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "correction-series-higher-revision-conflicts",
+      "purpose": "Protect the event type and exact original-sale revision before selecting a family guard.",
+      "policy": "default-fail-closed",
+      "steps": [
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "sale",
+            "asJob": "sale-job"
+          },
+          "expect": {
+            "result": "queued",
+            "jobs": 1,
+            "posts": 0
+          }
+        },
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "sale-independent",
+            "asJob": "other-sale-job"
+          },
+          "expect": {
+            "result": "queued",
+            "jobs": 2,
+            "posts": 0
+          }
+        },
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "sale-newer",
+            "asJob": "newer-sale-job"
+          },
+          "expect": {
+            "result": "queued",
+            "jobs": 3,
+            "posts": 0
+          }
+        },
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "refund",
+            "asJob": "refund-job"
+          },
+          "expect": {
+            "result": "waiting_dependency",
+            "jobs": 4,
+            "posts": 0,
+            "familyFrom": "sale-job"
+          }
+        },
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "refund-next-changed-type",
+            "asJob": "type-conflict"
+          },
+          "expect": {
+            "result": "series_conflict",
+            "jobs": 4,
+            "posts": 0,
+            "loserGuardTouches": 0,
+            "familyFrom": "sale-job"
+          }
+        },
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "refund-next-changed-anchor",
+            "asJob": "anchor-conflict"
+          },
+          "expect": {
+            "result": "series_conflict",
+            "jobs": 4,
+            "posts": 0,
+            "loserGuardTouches": 0,
+            "familyFrom": "sale-job"
+          }
+        },
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "refund-next-changed-sale-revision",
+            "asJob": "sale-revision-conflict"
+          },
+          "expect": {
+            "result": "series_conflict",
+            "jobs": 4,
+            "posts": 0,
+            "loserGuardTouches": 0,
+            "familyFrom": "sale-job"
+          }
+        },
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "refund-next",
+            "asJob": "refund-next-job"
+          },
+          "expect": {
+            "result": "waiting_dependency",
+            "jobs": 5,
+            "posts": 0,
+            "familyFrom": "sale-job"
+          }
+        }
+      ]
+    },
+    {
+      "id": "correction-series-competing-family-guards",
+      "purpose": "Concurrent first correction writers with different anchors arbitrate on one series mapping.",
+      "policy": "default-fail-closed",
+      "steps": [
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "sale",
+            "asJob": "sale-job"
+          },
+          "expect": {
+            "result": "queued",
+            "jobs": 1,
+            "posts": 0
+          }
+        },
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "sale-independent",
+            "asJob": "other-sale-job"
+          },
+          "expect": {
+            "result": "queued",
+            "jobs": 2,
+            "posts": 0
+          }
+        },
+        {
+          "action": "enqueue_race",
+          "args": {
+            "vectors": [
+              "refund",
+              "refund-next-changed-anchor"
+            ],
+            "aliases": [
+              "refund-job",
+              "racing-correction"
+            ],
+            "firstCommits": true
+          },
+          "expect": {
+            "result": "series_conflict",
+            "jobs": 3,
+            "posts": 0,
+            "loserGuardTouches": 0,
+            "familyFrom": "sale-job",
+            "retainedVector": "refund"
+          }
+        }
+      ]
+    },
+    {
+      "id": "dispatch-permit-committed-ack-lost",
+      "purpose": "A matching committed permit is recovered by the original invocation and spent once.",
+      "policy": "default-fail-closed",
+      "steps": [
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "sale",
+            "asJob": "sale-job"
+          },
+          "expect": {
+            "result": "queued",
+            "jobs": 1,
+            "posts": 0
+          }
+        },
+        {
+          "action": "claim",
+          "args": {
+            "job": "sale-job",
+            "worker": "a"
+          },
+          "expect": {
+            "result": "leased",
+            "epoch": 1
+          }
+        },
+        {
+          "action": "begin_dispatch",
+          "args": {
+            "job": "sale-job",
+            "worker": "a",
+            "attempt": "attempt-a",
+            "fault": "permit_committed_ack_lost"
+          },
+          "expect": {
+            "result": "permit_commit_unknown",
+            "permits": 1,
+            "attempts": 1,
+            "posts": 0,
+            "preflights": 1
+          }
+        },
+        {
+          "action": "reconcile_permit",
+          "args": {
+            "job": "sale-job",
+            "worker": "a",
+            "attempt": "attempt-a"
+          },
+          "expect": {
+            "result": "permit_confirmed",
+            "permits": 1,
+            "attempts": 1,
+            "posts": 0
+          }
+        },
+        {
+          "action": "reconcile_permit",
+          "args": {
+            "job": "sale-job",
+            "worker": "a",
+            "attempt": "attempt-a"
+          },
+          "expect": {
+            "result": "permit_confirmed",
+            "permits": 1,
+            "attempts": 1,
+            "posts": 0
+          }
+        },
+        {
+          "action": "send_permit",
+          "args": {
+            "job": "sale-job",
+            "worker": "a",
+            "attempt": "attempt-a",
+            "fault": "accepted"
+          },
+          "expect": {
+            "result": "delivered",
+            "permits": 1,
+            "posts": 1,
+            "receiptId": "00000000-0000-4000-8000-000000000021",
+            "preflights": 1,
+            "remoteEffects": 1,
+            "frozenAs": "sale"
+          }
+        },
+        {
+          "action": "send_permit",
+          "args": {
+            "job": "sale-job",
+            "worker": "a",
+            "attempt": "attempt-a"
+          },
+          "expect": {
+            "result": "permit_consumed",
+            "permits": 1,
+            "posts": 1,
+            "remoteEffects": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "dispatch-permit-rolled-back-ack-lost",
+      "purpose": "A serialized primary read proves rollback before reuse of the same single attempt identity.",
+      "policy": "default-fail-closed",
+      "steps": [
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "sale",
+            "asJob": "sale-job"
+          },
+          "expect": {
+            "result": "queued",
+            "jobs": 1
+          }
+        },
+        {
+          "action": "claim",
+          "args": {
+            "job": "sale-job",
+            "worker": "a"
+          },
+          "expect": {
+            "result": "leased",
+            "epoch": 1
+          }
+        },
+        {
+          "action": "begin_dispatch",
+          "args": {
+            "job": "sale-job",
+            "worker": "a",
+            "attempt": "attempt-a",
+            "fault": "permit_rolled_back_ack_lost"
+          },
+          "expect": {
+            "result": "permit_commit_unknown",
+            "permits": 0,
+            "attempts": 0,
+            "posts": 0,
+            "preflights": 1
+          }
+        },
+        {
+          "action": "reconcile_permit",
+          "args": {
+            "job": "sale-job",
+            "worker": "a",
+            "attempt": "attempt-a"
+          },
+          "expect": {
+            "result": "permit_rolled_back",
+            "permits": 0,
+            "attempts": 0,
+            "posts": 0
+          }
+        },
+        {
+          "action": "retry_permit",
+          "args": {
+            "job": "sale-job",
+            "worker": "a",
+            "attempt": "attempt-a"
+          },
+          "expect": {
+            "result": "permit_confirmed",
+            "permits": 1,
+            "attempts": 1,
+            "posts": 0,
+            "preflights": 1
+          }
+        },
+        {
+          "action": "send_permit",
+          "args": {
+            "job": "sale-job",
+            "worker": "a",
+            "attempt": "attempt-a",
+            "fault": "accepted"
+          },
+          "expect": {
+            "result": "delivered",
+            "permits": 1,
+            "posts": 1,
+            "preflights": 1,
+            "receiptId": "00000000-0000-4000-8000-000000000021",
+            "remoteEffects": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "dispatch-permit-primary-unverifiable",
+      "purpose": "Losing the authoritative resolution leaves a potentially committed attempt paused.",
+      "policy": "default-fail-closed",
+      "steps": [
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "sale",
+            "asJob": "sale-job"
+          },
+          "expect": {
+            "result": "queued"
+          }
+        },
+        {
+          "action": "claim",
+          "args": {
+            "job": "sale-job",
+            "worker": "a"
+          },
+          "expect": {
+            "result": "leased",
+            "epoch": 1
+          }
+        },
+        {
+          "action": "begin_dispatch",
+          "args": {
+            "job": "sale-job",
+            "worker": "a",
+            "attempt": "attempt-a",
+            "fault": "permit_committed_ack_lost"
+          },
+          "expect": {
+            "result": "permit_commit_unknown",
+            "permits": 1,
+            "posts": 0
+          }
+        },
+        {
+          "action": "reconcile_permit",
+          "args": {
+            "job": "sale-job",
+            "worker": "a",
+            "attempt": "attempt-a",
+            "fault": "permit_reconcile_lock_timeout"
+          },
+          "expect": {
+            "result": "outcome_unknown",
+            "permits": 1,
+            "posts": 0,
+            "remoteEffects": 0
+          }
+        },
+        {
+          "action": "restart",
+          "args": {},
+          "expect": {
+            "result": "restored",
+            "jobs": 1
+          }
+        },
+        {
+          "action": "worker_turn",
+          "args": {
+            "job": "sale-job"
+          },
+          "expect": {
+            "result": "outcome_unknown",
+            "posts": 0,
+            "permits": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "dispatch-permit-expired-in-current-lease",
+      "purpose": "An elapsed send deadline blocks a new POST while the database lease is still current.",
+      "policy": "default-fail-closed",
+      "steps": [
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "sale",
+            "asJob": "sale-job"
+          },
+          "expect": {
+            "result": "queued"
+          }
+        },
+        {
+          "action": "claim",
+          "args": {
+            "job": "sale-job",
+            "worker": "a"
+          },
+          "expect": {
+            "result": "leased",
+            "epoch": 1
+          }
+        },
+        {
+          "action": "begin_dispatch",
+          "args": {
+            "job": "sale-job",
+            "worker": "a",
+            "attempt": "attempt-a",
+            "fault": "permit_committed_ack_lost"
+          },
+          "expect": {
+            "result": "permit_commit_unknown",
+            "permits": 1,
+            "posts": 0
+          }
+        },
+        {
+          "action": "advance_clock",
+          "args": {
+            "milliseconds": 3001
+          },
+          "expect": {
+            "result": "advanced"
+          }
+        },
+        {
+          "action": "reconcile_permit",
+          "args": {
+            "job": "sale-job",
+            "worker": "a",
+            "attempt": "attempt-a"
+          },
+          "expect": {
+            "result": "permit_expired",
+            "permits": 1,
+            "posts": 0,
+            "remoteEffects": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "compaction-preserves-admission-and-receipt",
+      "purpose": "A delivered sale keeps its unique mapping, comparison and receipt after payload compaction.",
+      "policy": "default-fail-closed",
+      "steps": [
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "sale",
+            "asJob": "sale-job"
+          },
+          "expect": {
+            "result": "queued",
+            "jobs": 1,
+            "posts": 0
+          }
+        },
+        {
+          "action": "worker_turn",
+          "args": {
+            "job": "sale-job",
+            "fault": "accepted"
+          },
+          "expect": {
+            "result": "delivered",
+            "posts": 1,
+            "receiptId": "00000000-0000-4000-8000-000000000021",
+            "remoteEffects": 1
+          }
+        },
+        {
+          "action": "compact_payload",
+          "args": {
+            "job": "sale-job"
+          },
+          "expect": {
+            "result": "compacted",
+            "jobs": 1,
+            "posts": 1,
+            "payloadBytes": 0,
+            "identities": 1,
+            "receipts": 1,
+            "receiptId": "00000000-0000-4000-8000-000000000021"
+          }
+        },
+        {
+          "action": "advance_clock",
+          "args": {
+            "milliseconds": 120001
+          },
+          "expect": {
+            "result": "advanced"
+          }
+        },
+        {
+          "action": "retention_scan",
+          "args": {
+            "job": "sale-job"
+          },
+          "expect": {
+            "result": "retained_identity",
+            "jobs": 1,
+            "posts": 1,
+            "identities": 1,
+            "receipts": 1,
+            "receiptId": "00000000-0000-4000-8000-000000000021"
+          }
+        },
+        {
+          "action": "restart",
+          "args": {},
+          "expect": {
+            "result": "restored",
+            "jobs": 1,
+            "identities": 1,
+            "receipts": 1
+          }
+        },
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "sale-padded",
+            "asJob": "sale-job"
+          },
+          "expect": {
+            "result": "same_job",
+            "jobs": 1,
+            "posts": 1,
+            "sameJobAs": "sale-job",
+            "receiptId": "00000000-0000-4000-8000-000000000021"
+          }
+        },
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "same-revision-changed",
+            "asJob": "different-intent"
+          },
+          "expect": {
+            "result": "intent_conflict",
+            "jobs": 1,
+            "posts": 1
+          }
+        },
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "sale-unseen-older",
+            "asJob": "late-job"
+          },
+          "expect": {
+            "result": "ordering_conflict",
+            "jobs": 1,
+            "posts": 1
+          }
+        },
+        {
+          "action": "enqueue",
+          "args": {
+            "vector": "refund",
+            "asJob": "refund-job"
+          },
+          "expect": {
+            "result": "queued",
+            "jobs": 2,
+            "posts": 1,
+            "familyFrom": "sale-job"
+          }
+        },
+        {
+          "action": "worker_turn",
+          "args": {
+            "job": "refund-job",
+            "fault": "accepted"
+          },
+          "expect": {
+            "result": "delivered",
+            "posts": 2,
+            "remoteEffects": 2,
+            "receiptId": "00000000-0000-4000-8000-000000000023",
+            "originalSaleId": "00000000-0000-4000-8000-000000000021",
+            "frozenAs": "refund"
+          }
+        }
+      ]
+    }
+  ]
+}
