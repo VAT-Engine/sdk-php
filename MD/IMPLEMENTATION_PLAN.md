@@ -44,6 +44,8 @@ Depends on PHP-01 and owner decisions on [architecture](ARCHITECTURE.md). Establ
 
 **Exit.** clean regeneration, exact integer and DTO tests, Composer checks and content allowlist pass across the selected PHP matrix. Independently verify Composer archives, actual VCS dist archives and source installations. Direct dist excludes optional Durable code and database dependencies. Review public APIs, 64-bit rejection and dependency constraints before approval.
 
+**Local verification evidence.** The offline verifier and 17 regressions pass from a clean source snapshot. Generation reproduces 167 wire DTOs and 623 schema definitions from the unchanged CORE contract. PHPUnit passes 33 tests and 139 assertions on PHP 8.3.37, 8.4.28, 8.5.13 and 8.6.0. These include 55 inline JSON fixture bodies and weak-caller coercion checks. Linux/386 rejects the package via both Composer and the codec guard. Clean offline consumers on PHP 8.3 and 8.6 install the Composer ZIP, GitHub VCS ZIP and local VCS source separately. Each ZIP has the 180 allowed files with exact source bytes. The locked development graph passes Composer audit. See the review PR for the tested commit, checksums and CI. [Reproduction commands](../CONTRIBUTING.md#verify-the-foundation)
+
 ### PHP-03 · Shared HTTP transport
 
 Depends on PHP-02. Implement the one-attempt transport seam with verified TLS, unambiguous HTTPS origin resolution, redirect rejection, deadline/cancellation semantics, bounded streams, structured/redacted failures, response metadata and byte-preserving downloads. Qualify the selected reference implementation and a representative application-provided adapter.
