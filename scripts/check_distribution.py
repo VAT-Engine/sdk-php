@@ -18,6 +18,11 @@ ROOT_FILES = {"composer.json", "README.md", "LICENSE", "CHANGELOG.md", "SECURITY
 RUNTIME_FILES = {"src/Platform.php", "src/Generated/Schema.php"} | {
     f"src/Wire/{name}.php" for name in
     ("JsonDocument", "Model", "ResponseMode", "SchemaValidator", "WireCodec", "WireException")
+} | {
+    f"src/Transport/{name}.php" for name in (
+        "Adapter", "BaseUrl", "CurlAdapter", "Failure", "Invocation", "Options",
+        "Request", "Response", "ResponseCollector", "Transport", "TransportException",
+    )
 }
 ENV = {
     **os.environ,
@@ -102,6 +107,7 @@ def install(base, route, repository, revision, args, expected):
     elif observed != expected.keys():
         raise ValueError("installed dist file list differs from the archive allowlist")
     run(args.php, "smoke.php", cwd=consumer)
+    run(args.php, str(ROOT / "tests/consumer/reference-https.php"), cwd=consumer)
     print(f"Verified {route} using the {args.profile} consumer profile", flush=True)
 
 
