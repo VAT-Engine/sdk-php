@@ -338,6 +338,7 @@ final class Client
             $failure->requestId(),
             $failure->retryAfterSeconds(),
             $failure->kind,
+            serverDetail: $failure->serverDetail(),
         ) : $failure;
     }
 

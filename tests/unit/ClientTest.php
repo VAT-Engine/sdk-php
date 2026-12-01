@@ -281,11 +281,17 @@ final class ClientTest extends TestCase
 
     public function testGenericMutationNeverRetriesEvenWhenTransientRetryIsEnabled(): void
     {
-        $adapter = new ClientTestAdapter([new Response(503, [], '')]);
+        $detail = 'synthetic uncertain response detail';
+        $body = json_encode(['error' => 'backend_timeout', 'detail' => $detail], JSON_THROW_ON_ERROR);
+        $adapter = new ClientTestAdapter([new Response(503, [], $body)]);
         $client = new Client(self::transport($adapter), self::KEY, resilience: self::fast());
         $operation = 'PATCH /v1/tax-registrations/{id}';
         $request = new Request('PATCH', '/v1/tax-registrations/1', body: '{}');
-        $this->error('unknown_outcome', static fn () => $client->request($operation, $request));
+        $failure = $this->error('unknown_outcome', static fn () => $client->request($operation, $request));
+        self::assertSame('server_error', $failure->lastFailure);
+        self::assertSame('backend_timeout', $failure->serverCode());
+        self::assertSame($detail, $failure->serverDetail());
+        self::assertStringNotContainsString($detail, (string) $failure . print_r($failure->getTrace(), true));
         self::assertCount(1, $adapter->requests);
     }
 

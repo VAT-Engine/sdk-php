@@ -13,9 +13,12 @@ final class TransportException extends RuntimeException
         public readonly bool $possiblyDispatched = false,
         public readonly bool $adapterEntered = false,
     ) {
-        $message = $failure === Failure::CurlUnavailable
-            ? 'Reference adapter requires ext-curl, libcurl 7.87+, HTTPS and asynchronous DNS.'
-            : $failure->value;
+        $message = match ($failure) {
+            Failure::CurlUnavailable =>
+                'Reference adapter requires ext-curl, libcurl 7.87+, HTTPS and asynchronous DNS.',
+            Failure::UnsupportedWebProfile => 'Reference adapter requires an independently qualified web runtime.',
+            default => $failure->value,
+        };
         parent::__construct('VAT Engine HTTP transport: ' . $message);
     }
 }

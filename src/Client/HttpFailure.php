@@ -12,7 +12,7 @@ use VatEngine\Sdk\Transport\Response;
 use VatEngine\Sdk\Wire\JsonDocument;
 use VatEngine\Sdk\Wire\WireException;
 
-/** @internal Extract a bounded server error identifier and response metadata. */
+/** @internal Extract bounded server error fields and response metadata. */
 final class HttpFailure
 {
     public static function fromResponse(
@@ -21,10 +21,12 @@ final class HttpFailure
         ?string $override = null,
     ): ClientException {
         $code = null;
+        $detail = null;
         if ($response->status >= 400 && strlen($response->body()) <= 16_384) {
             try {
                 $data = (new JsonDocument(16_384, 16))->decode($response->body());
                 $value = $data instanceof \stdClass ? ($data->error ?? null) : null;
+                $detail = $data instanceof \stdClass ? ($data->detail ?? null) : null;
                 if (is_string($value) && preg_match('/\A[A-Za-z][A-Za-z0-9_.-]{0,127}\z/D', $value)) {
                     $code = $value;
                 }
@@ -61,7 +63,7 @@ final class HttpFailure
             $id = null;
         }
 
-        return new ClientException($kind, $status, $code, $id, $retryAfter);
+        return new ClientException($kind, $status, $code, $id, $retryAfter, serverDetail: $detail);
     }
 
     private static function containsCredential(

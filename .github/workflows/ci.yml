@@ -147,3 +147,8 @@ jobs:
       - run: |
           python3 -B scripts/check_distribution.py \
             --revision "$GITHUB_SHA" --profile "${{ matrix.profile }}" --vcs-zip "$RUNNER_TEMP/vcs-dist.zip"
+      - name: Reproduce and qualify the exact local candidate
+        run: |
+          umask 022
+          python3 -B scripts/build_candidate.py             --revision "$GITHUB_SHA" --profile "${{ matrix.profile }}" --output "$RUNNER_TEMP/candidate"
+          (cd "$RUNNER_TEMP/candidate" && sha256sum --check SHA256SUMS)

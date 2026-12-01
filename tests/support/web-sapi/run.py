@@ -29,14 +29,17 @@ HOST6 = "v6.sdk-probe.invalid"
 CONTEXT = "ctx_" + "a" * 64
 
 
-def install(root):
+def install(root, supplied_archive):
     env = dict(os.environ, COMPOSER_ALLOW_SUPERUSER="1", COMPOSER_DISABLE_NETWORK="1",
                COMPOSER_ROOT_VERSION="dev-qualification",
                COMPOSER_HOME=str(root / "composer-home"))
     manifest = json.loads((SDK / "composer.json").read_text())
-    subprocess.run([*COMPOSER, "archive", "--format=zip", f"--dir={root}", "--file=direct",
-                    "--no-plugins", "--no-scripts"], cwd=SDK, env=env, check=True)
     archive = root / "direct.zip"
+    if supplied_archive is None:
+        subprocess.run([*COMPOSER, "archive", "--format=zip", f"--dir={root}", "--file=direct",
+                        "--no-plugins", "--no-scripts"], cwd=SDK, env=env, check=True)
+    else:
+        shutil.copyfile(supplied_archive, archive)
     package = {name: manifest[name] for name in ("name", "type", "require", "autoload")}
     package.update(version="dev-qualification", dist={"type": "zip", "url": archive.as_uri()})
     consumer = root / "consumer"
@@ -291,7 +294,7 @@ def qualify(consumer, port, profile, peer, body):
     if profile in ("mismatched", "threaded"):
         row = web_request(consumer, port, apache, "health")
         print(json.dumps({profile: row}), flush=True)
-        assert row["result"] == "curl_unavailable" and row["asyncDns"] and row["installed"], row
+        assert row["result"] == "unsupported_web_profile" and row["asyncDns"] and row["installed"], row
         assert row["sapi"] == "fpm-fcgi" and row["redacted"] and not row["events"], row
         if profile == "mismatched":
             assert row["libcurl"] == "8.23.0" and row["ares"] == "1.34.9", row
@@ -370,7 +373,7 @@ def qualify(consumer, port, profile, peer, body):
         if mode == "retry":
             assert requests[1] == requests[2]
         if mode == "assertion":
-            assert group[0]["serverCode"] == "auth_context_mismatch", group
+            assert group[0]["serverCode"] == "auth_context_mismatch" and group[0]["serverDetailMatches"], group
     for method, path, _, headers, _ in peer.http_seen:
         if (method, path) == ("GET", "/health"):
             assert "x-api-key" not in headers and "x-vat-expected-context" not in headers
@@ -387,6 +390,14 @@ def qualify(consumer, port, profile, peer, body):
         summary[pid] = {"requests": len(worker), "rssRangeKiB": [min(rss), max(rss)],
                         "anonymousRangeKiB": [min(anonymous), max(anonymous)]}
     assert len(summary) == 2, summary
+    identities = [row["workerBinaryIdentity"] for row in warmed]
+    assert identities[0] == identities[1] and identities[0] is not None, identities
+    assert "curl.so" in identities[0]["mappings"], identities
+    prefixes = ("libcurl.so.", "libcares.so.", "libssl.so.", "libcrypto.so.")
+    assert all(any(name.startswith(prefix) for name in identities[0]["mappings"]) for prefix in prefixes), identities
+    print(json.dumps({"webSapi": profile, "workerBinaryIdentity": identities[0],
+                      "installedPackages": sorted(subprocess.check_output(
+                          ["apk", "--no-network", "info", "-v"], text=True).splitlines())}), flush=True)
     print(json.dumps({"workers": summary, "dnsQueries": len(peer.dns_seen),
                       "httpRequests": len(peer.http_seen), "webRequests": len(rows)}), flush=True)
 
@@ -394,13 +405,14 @@ def qualify(consumer, port, profile, peer, body):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("profile", choices=["fpm", "apache", "mismatched", "threaded"])
+    parser.add_argument("--archive", type=Path, help="Install an exact candidate ZIP from a read-only mount.")
     args = parser.parse_args()
     if not Path("/.dockerenv").exists() or {device.name for device in Path("/sys/class/net").iterdir()} != {"lo"}:
         raise RuntimeError("Run this qualification in its disposable Docker image with --network none.")
     with tempfile.TemporaryDirectory(prefix="vat-web-sapi-") as directory:
         root = Path(directory)
         root.chmod(0o755)
-        consumer, body, fixture = install(root)
+        consumer, body, fixture = install(root, args.archive)
         if args.profile == "mismatched":
             # Change the disposable image's file identity without changing curl_version().
             with Path("/usr/lib/libcurl.so.4.8.0").open("ab") as libcurl:

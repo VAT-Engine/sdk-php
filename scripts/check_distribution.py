@@ -76,13 +76,13 @@ def check_zip(path, expected, rooted):
     print(f"{path.name}: {len(observed)} exact files, SHA-256 {hashlib.sha256(path.read_bytes()).hexdigest()}", flush=True)
 
 
-def install(base, route, repository, revision, args, expected):
+def install(base, route, repository, revision, args, expected, version="dev-qualification"):
     consumer = base / route
     consumer.mkdir()
     profile = [] if args.profile == "current" else ["--prefer-lowest"]
     subject = {
         "repositories": [repository, {"packagist.org": False}],
-        "require": {PACKAGE: "dev-qualification"},
+        "require": {PACKAGE: version},
         "config": {"allow-plugins": False},
     }
     (consumer / "composer.json").write_text(json.dumps(subject))
@@ -117,6 +117,7 @@ def install(base, route, repository, revision, args, expected):
     run(args.php, "smoke.php", cwd=consumer)
     run(args.php, str(ROOT / "tests/consumer/reference-https.php"), cwd=consumer)
     print(f"Verified {route} using the {args.profile} consumer profile", flush=True)
+    return consumer
 
 
 def main():

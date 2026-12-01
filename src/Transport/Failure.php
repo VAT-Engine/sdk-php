@@ -7,6 +7,7 @@ namespace VatEngine\Sdk\Transport;
 enum Failure: string
 {
     case CurlUnavailable = 'curl_unavailable';
+    case UnsupportedWebProfile = 'unsupported_web_profile';
     case Configuration = 'invalid_configuration';
     case Request = 'invalid_request';
     case Cancelled = 'cancelled';

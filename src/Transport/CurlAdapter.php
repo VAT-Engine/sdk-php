@@ -19,9 +19,7 @@ final readonly class CurlAdapter implements Adapter
             throw new TransportException(Failure::Configuration);
         }
         $this->caFile = $caFile;
-        if (!$this->isQualified()) {
-            throw new TransportException(Failure::CurlUnavailable);
-        }
+        $this->assertQualified();
     }
 
     public function isQualified(): bool
@@ -41,9 +39,7 @@ final readonly class CurlAdapter implements Adapter
         #[SensitiveParameter] BaseUrl $baseUrl,
         #[SensitiveParameter] Invocation $invocation,
     ): Response {
-        if (!$this->isQualified()) {
-            throw new TransportException(Failure::CurlUnavailable);
-        }
+        $this->assertQualified();
         $handle = curl_init();
         if ($handle === false) {
             throw new TransportException(Failure::Configuration);
@@ -86,6 +82,16 @@ final readonly class CurlAdapter implements Adapter
         }
 
         return $collector->finish();
+    }
+
+    private function assertQualified(): void
+    {
+        if (!$this->isQualified()) {
+            $failure = PHP_SAPI !== 'cli' && extension_loaded('curl')
+                ? Failure::UnsupportedWebProfile
+                : Failure::CurlUnavailable;
+            throw new TransportException($failure);
+        }
     }
 
     private function performWebTransfer(

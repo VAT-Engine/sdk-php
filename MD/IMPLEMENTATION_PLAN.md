@@ -2,7 +2,7 @@
 
 ## Status and source
 
-PHP-00 through PHP-05 are accepted within their reviewed scopes. PHP-06 is ready for independent review. PHP-07 through PHP-12 are planned. Gate A covers the Direct client and Gate B covers optional durable delivery. Each gate has separate acceptance and release decisions.
+PHP-00 through PHP-05 are accepted within their reviewed scopes. PHP-06 is independently accepted at its reviewed candidate. PHP-07 local qualification is in progress. PHP-08 through PHP-12 are planned. Gate A covers the Direct client and Gate B covers optional durable delivery. Each gate has separate acceptance and release decisions.
 
 The public CORE baseline is API 1.0.0, 55 operations on 51 paths and 14 logical SDK modules. The published OpenAPI was checked on 30 November 2026 against SHA-256 `d77c47d69b3bc81b1e169265e12b0d3304e8cef40865b2f0f90432242326e127`. Use the neutral bundle, policy, fixture bytes and standalone verification tooling from the accepted JavaScript source at `2e7765abd7c7acc9a70d558ba9fc7eeb2796d943`. Its durable v1 compatibility identity `55486627750498566b07bfb09941ffaea5772fe06657879ce6793c86f8d0502e` is separate. PHP verifies and accepts its own packages and hosted behavior. [Published OpenAPI](https://vat-engine.app/openapi.yaml) · [Approved bundle](https://github.com/VAT-Engine/sdk-js/tree/2e7765abd7c7acc9a70d558ba9fc7eeb2796d943/contract) · [JS plan and evidence](https://github.com/VAT-Engine/sdk-js/blob/2e7765abd7c7acc9a70d558ba9fc7eeb2796d943/MD/IMPLEMENTATION_PLAN.md)
 
@@ -98,6 +98,8 @@ Depends on PHP-05. Add lazy, typed iterator support for all cursor operations. B
 
 **Independent review follow-up.** With exception arguments enabled, synthetic starting and continuation cursors, invalid page limits and invalid export length arguments stay redacted. Explicit export metadata and byte access are covered separately. An on-demand adapter exercises 4,096 pages to normal termination and 2,048 pages to cancellation. Weak references verify that completed pages, DTOs and transport responses are released. Live heap growth is checked against an independently measured SHA-256 key table plus 1 MiB of headroom. PHP may retain the final yielded page until the closed generator is released. Both paths verify exact dispatch counts. [PHP-06 PR](https://github.com/VAT-Engine/sdk-php/pull/8)
 
+**Acceptance.** The owner independently accepted HEAD `61a32b24c7178a66292e9fe730237bb59e5747ef` and tree `13b58d46c1c8029883bfcd93454c7cdb986245c2`, including all three findings. All 12 candidate CI checks passed. Each PHP runtime passed 354 tests and 48,946 assertions. [PR #8](https://github.com/VAT-Engine/sdk-php/pull/8) · [Candidate CI](https://github.com/VAT-Engine/sdk-php/actions/runs/46656631290)
+
 ### PHP-07 · Gate A acceptance and release candidate
 
 Depends on PHP-06, accepted PHP-04W, the exact approved public CORE contract and authorized isolated hosted evidence. Qualify a reproducible Composer archive with availability/recovery, concurrency, retries, financial precision and disclosure review. Exercise strict-client zero dispatch and server assertion zero business persistence independently with read-only observation, positive CORE controls and credential rotation. Keep hosted logs private and verify exact SDK/backend/contract and archive identities.
@@ -105,6 +107,8 @@ Depends on PHP-06, accepted PHP-04W, the exact approved public CORE contract and
 Resolve the Shared SDK Standard's error detail requirement before acceptance. Review a bounded, explicit accessor that preserves default redaction, or obtain approval for a documented exception. PHP-04's bounded server code remains available. Raw error bodies must remain outside diagnostic and exception serialization surfaces.
 
 Review the lifecycle for security-patched web runtime profiles before acceptance. Record reproducible inputs, binary identities, host configuration and installed regressions for updates. Distinguish an unsupported web profile from missing ext-curl, retain fail-closed checks, and keep upgrade guidance compatible with timely native security patching.
+
+**Candidate procedure.** [Requirement matrix, archive and hosted plan](GATE_A_EVIDENCE.md) · [Native update qualification](NATIVE_RUNTIME_UPDATES.md). The explicit bounded server error detail and native qualification decisions are pending independent review.
 
 **Exit.** all mandatory matrix cells and owner-authorized hosted acceptance pass. Independent application verification and owner acceptance tie to exact artifact digests. Publication has its own authorization.
 
