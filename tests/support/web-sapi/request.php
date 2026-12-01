@@ -45,13 +45,15 @@ $binaryIdentity = static function (): array {
         throw new RuntimeException('Mapped binary inventory is unavailable.');
     }
     $mappings = [];
+    $mappingFiles = [];
     foreach (explode("\n", $maps) as $line) {
         $fields = preg_split('/ +/', $line, 6);
         if (count($fields) !== 6 || !str_contains($fields[1], 'x') || !str_starts_with($fields[5], '/')) {
             continue;
         }
         $name = basename($fields[5]);
-        $pattern = '/\A(?:curl\.so|lib(?:curl|cares|ssl|crypto)\.so\..+|ld-musl-.+|libc\.musl-.+)\z/D';
+        $pattern = '/\A(?:curl\.so|lib(?:curl|cares|ssl|crypto)\.so\..+|ld-musl-.+|libc\.musl-.+'
+            . '|mod_(?:php85|mpm_prefork)\.so)\z/D';
         if (preg_match($pattern, $name) !== 1) {
             continue;
         }
@@ -75,6 +77,7 @@ $binaryIdentity = static function (): array {
                 throw new RuntimeException('Could not hash the entire mapped file.');
             }
             $mappings[$name] = hash_final($digest);
+            $mappingFiles[$name] = ['deviceMajor' => $major, 'deviceMinor' => $minor, 'inode' => $stat['ino']];
         } finally {
             fclose($stream);
         }
@@ -85,8 +88,10 @@ $binaryIdentity = static function (): array {
         throw new RuntimeException('Worker executable identity is unavailable.');
     }
     ksort($mappings);
+    ksort($mappingFiles);
     return [
-        'executable' => basename($executable), 'executableSha256' => $hash, 'mappings' => $mappings,
+        'executable' => basename($executable), 'executableSha256' => $hash,
+        'mappings' => $mappings, 'mappingFiles' => $mappingFiles,
         'php' => PHP_VERSION, 'phpIntBytes' => PHP_INT_SIZE, 'phpZts' => PHP_ZTS,
         'libcurlHost' => curl_version()['host'],
     ];

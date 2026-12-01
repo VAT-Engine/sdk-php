@@ -108,7 +108,7 @@ Resolve the Shared SDK Standard's error detail requirement before acceptance. Re
 
 Review the lifecycle for security-patched web runtime profiles before acceptance. Record reproducible inputs, binary identities, host configuration and installed regressions for updates. Distinguish an unsupported web profile from missing ext-curl, retain fail-closed checks, and keep upgrade guidance compatible with timely native security patching.
 
-**Candidate procedure.** [Requirement matrix, archive and hosted plan](GATE_A_EVIDENCE.md) · [Native update qualification](NATIVE_RUNTIME_UPDATES.md). The explicit bounded server error detail and native qualification decisions are pending independent review.
+**Candidate procedure.** [Requirement matrix, archive and hosted plan](GATE_A_EVIDENCE.md) · [Native update qualification](NATIVE_RUNTIME_UPDATES.md). The bounded server error detail, reproducible archive and hosted procedure decisions are approved. Exact installed archive and Apache binary evidence are subject to independent local candidate acceptance.
 
 **Exit.** all mandatory matrix cells and owner-authorized hosted acceptance pass. Independent application verification and owner acceptance tie to exact artifact digests. Publication has its own authorization.
 

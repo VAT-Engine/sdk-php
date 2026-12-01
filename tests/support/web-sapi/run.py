@@ -296,7 +296,6 @@ def qualify(consumer, port, profile, peer, body):
     apache = profile == "apache"
     if profile in ("mismatched", "threaded", "missing-curl"):
         row = web_request(consumer, port, apache, "health")
-        print(json.dumps({profile: row}), flush=True)
         missing = profile == "missing-curl"
         expected = "curl_unavailable" if missing else "unsupported_web_profile"
         assert row["result"] == expected and row["installed"] and row["asyncDns"] != missing, row
@@ -308,6 +307,8 @@ def qualify(consumer, port, profile, peer, body):
             if missing:
                 assert row["libcurl"] is None, row
         assert not peer.dns_seen and not peer.http_seen
+        print(json.dumps({profile: row, "dnsQueries": len(peer.dns_seen),
+                          "httpRequests": len(peer.http_seen)}), flush=True)
         return
     rows = []
 
@@ -399,9 +400,14 @@ def qualify(consumer, port, profile, peer, body):
     assert len(summary) == 2, summary
     identities = [row["workerBinaryIdentity"] for row in warmed]
     assert identities[0] == identities[1] and identities[0] is not None, identities
-    assert "curl.so" in identities[0]["mappings"], identities
+    identity = identities[0]
+    required = {"curl.so"}
+    if apache:
+        required.update(("mod_php85.so", "mod_mpm_prefork.so"))
+    assert required <= identity["mappings"].keys(), identities
+    assert identity["mappingFiles"].keys() == identity["mappings"].keys(), identities
     prefixes = ("libcurl.so.", "libcares.so.", "libssl.so.", "libcrypto.so.")
-    assert all(any(name.startswith(prefix) for name in identities[0]["mappings"]) for prefix in prefixes), identities
+    assert all(any(name.startswith(prefix) for name in identity["mappings"]) for prefix in prefixes), identities
     print(json.dumps({"webSapi": profile, "workerBinaryIdentity": identities[0],
                       "installedPackages": sorted(subprocess.check_output(
                           ["apk", "--no-network", "info", "-v"], text=True).splitlines())}), flush=True)
