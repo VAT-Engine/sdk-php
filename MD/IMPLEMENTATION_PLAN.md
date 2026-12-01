@@ -122,6 +122,8 @@ Depends on approved Gate A baseline and separate authorization. Evaluate Postgre
 
 **Exit.** versioned conformance and fault fixtures cover concurrent enqueue, identity and dependency conflicts, lost acknowledgements, normalization, restart and upgrades. Independently review adapter guarantee evidence, execution budgets, retention and cross-language compatibility criteria before implementation.
 
+**Prepared for independent review.** [ADR 0001](decisions/0001-durable-delivery.md) adopts the accepted JavaScript storage and supply invariants for application-owned PostgreSQL 18, PDO transactions and a bounded supervised PHP CLI worker. The [PHP execution profile](../contract/durable/php/v1/README.md) maps all 33 neutral scenarios to later PHP runtime qualification. The original intent, wire, reference and fault fixtures remain byte-identical to the accepted neutral bundle. Review the synchronous lease checkpoint profile and the wire-only cross-language compatibility boundary before authorizing PHP-09.
+
 ### PHP-09 · Persistent storage and idempotent enqueue
 
 Depends on PHP-08 ADRs. Implement isolated package and storage foundations, versioned schema and atomic dedupe, immutable original-sale and series integrity, trusted enrollment, exact intent and application-owned transactions. Recover committed-but-unacknowledged enqueue and retain comparison identities and dependency facts. Provide an outbox example with transaction-time facts and no memory substitute.
