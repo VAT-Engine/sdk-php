@@ -104,7 +104,7 @@ final class Client
      * @param Closure(): bool $isCancelled
      */
     public function requestPage(
-        string $operation,
+        #[SensitiveParameter] string $operation,
         #[SensitiveParameter] Request $request,
         #[SensitiveParameter] Closure $isCancelled,
         #[SensitiveParameter] TrustedBinding $anchor,
@@ -123,7 +123,7 @@ final class Client
 
     /** @param ?Closure(): bool $isCancelled */
     private function invoke(
-        string $operation,
+        #[SensitiveParameter] string $operation,
         #[SensitiveParameter] Request $request,
         #[SensitiveParameter] ?Closure $isCancelled,
         #[SensitiveParameter] ?TrustedBinding $anchor = null,
