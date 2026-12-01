@@ -61,9 +61,14 @@ final readonly class BaseUrl
             && preg_match('/(?:^|\.)(?:[0-9]+|0x[0-9a-f]+)\z/', $host) === 0;
     }
 
+    public function identity(): string
+    {
+        return $this->origin . $this->prefix;
+    }
+
     public function resolve(#[SensitiveParameter] Request $request): string
     {
-        $url = $this->origin . $this->prefix . $request->target();
+        $url = $this->identity() . $request->target();
         $key = $request->headers()['x-api-key'] ?? null;
         if ($key !== null && str_contains(rawurldecode($url), $key)) {
             throw new TransportException(Failure::Request);

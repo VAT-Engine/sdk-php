@@ -27,29 +27,39 @@ final readonly class Transport
         $this->assertQualified();
     }
 
+    public function destination(): string
+    {
+        return $this->baseUrl->identity();
+    }
+
     /** @param ?Closure(): bool $isCancelled Cooperative synchronous cancellation poll. */
     public function send(
         #[SensitiveParameter] Request $request,
         #[SensitiveParameter] ?Closure $isCancelled = null,
+        ?int $deadlineNs = null,
     ): Response {
-        $invocation = new Invocation($this->options, $isCancelled);
+        $invocation = new Invocation($this->options, $isCancelled, $deadlineNs);
         $this->baseUrl->resolve($request);
         $abort = $invocation->abortReason();
         if ($abort !== null) {
             throw new TransportException($abort);
         }
         $this->assertQualified();
+        $abort = $invocation->abortReason();
+        if ($abort !== null) {
+            throw new TransportException($abort);
+        }
         try {
             $response = $this->adapter->send($request, $this->baseUrl, $invocation);
         } catch (TransportException $error) {
             // Use current sanitized metadata only, even when an application adapter throws.
-            throw new TransportException($error->failure, $error->possiblyDispatched);
+            throw new TransportException($error->failure, $error->possiblyDispatched, true);
         } catch (Throwable) {
-            throw new TransportException(Failure::Adapter, true);
+            throw new TransportException(Failure::Adapter, true, true);
         }
         $abort = $invocation->abortReason();
         if ($abort !== null) {
-            throw new TransportException($abort, true);
+            throw new TransportException($abort, true, true);
         }
         if ($response->status >= 300 && $response->status < 400 && $response->status !== 304) {
             throw new TransportException(Failure::Redirect, true);

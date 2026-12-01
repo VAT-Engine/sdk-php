@@ -2,6 +2,7 @@
 """Generate PHP schema metadata and internal wire DTOs from the verified CORE pin."""
 
 import argparse
+import json
 from pathlib import Path
 import re
 import sys
@@ -151,7 +152,22 @@ def generate():
         + f"    public const array DEFINITIONS = {php(schemas, 1)};\n"
         + "}\n"
     )
-    return {"Schema.php": data} | {
+    catalog = json.loads((CONTRACT / "operations.json").read_bytes())["operations"]
+    policy = json.loads((CONTRACT / "policy.json").read_bytes())["operations"]
+    fields = ("authentication", "behavior", "scopes", "environments", "retryClass")
+    access = {}
+    for operation, record in catalog.items():
+        access[operation] = {field: record[field] for field in fields}
+        if any(policy[operation][field] != record[field] for field in fields):
+            raise ValueError(f"operation access or replay policy differs for {operation}")
+        access[operation]["contextAssertion"] = record["contextAssertion"]
+    access_php = (
+        HEADER + "namespace VatEngine\\Sdk\\Generated;\n\n"
+        + "/** @internal */\nfinal class OperationPolicy\n{\n"
+        + f"    public const array OPERATIONS = {php(access, 1)};\n"
+        + "}\n"
+    )
+    return {"Schema.php": data, "OperationPolicy.php": access_php} | {
         f"Model/{name}.php": dto(spec, name, schema) for name, schema in components.items()
     }
 
@@ -176,7 +192,7 @@ def main():
             path.write_bytes(data.encode())
     if changed:
         sys.exit(f"Generated files differ: {', '.join(changed)}")
-    print(f"{'Verified' if check else 'Generated'} {len(expected) - 1} DTOs and CORE schema metadata")
+    print(f"{'Verified' if check else 'Generated'} {len(expected) - 2} DTOs, CORE schema metadata and operation policy")
 
 
 if __name__ == "__main__":

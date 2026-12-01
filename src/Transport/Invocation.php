@@ -14,9 +14,13 @@ final readonly class Invocation
     private int $deadline;
 
     /** @param ?Closure(): bool $isCancelled */
-    public function __construct(public Options $options, #[SensitiveParameter] private ?Closure $isCancelled)
-    {
-        $this->deadline = hrtime(true) + $options->timeoutMs * 1_000_000;
+    public function __construct(
+        public Options $options,
+        #[SensitiveParameter] private ?Closure $isCancelled,
+        ?int $deadlineNs = null,
+    ) {
+        $limit = hrtime(true) + $options->timeoutMs * 1_000_000;
+        $this->deadline = min($limit, $deadlineNs ?? $limit);
     }
 
     public function remainingMs(): int
