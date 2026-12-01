@@ -2,9 +2,29 @@
 
 Gate A covers the Direct PHP package and the pinned public CORE API. Prepare an independently installable prerelease and tie each acceptance record to the exact source, archive and backend identity. The CORE-only JavaScript qualification supplies the methodology for separate dispatch and persistence observations. PHP has its own package and runtime evidence. [JavaScript Gate A methodology](https://github.com/VAT-Engine/sdk-js/blob/78a0bd91ed059e18820f62f3e0eb4bea3fb3569e/MD/GATE_A_EVIDENCE.md)
 
-## Requirement and evidence matrix
+## Final acceptance on 1 December 2026
 
-| Requirement | Local candidate evidence | Remaining acceptance |
+The owner accepted the Direct PHP SDK within the agreed CORE release scope. Independent review covered the exact installed RC1 archive, native runtime and package controls, the LOCAL Playground, the standalone REST interoperability checks and the cumulative authorized DEVELOP qualification. [SDK PR #9](https://github.com/VAT-Engine/sdk-php/pull/9)
+
+| Accepted identity | Value |
+| --- | --- |
+| RC1 package | `vat-engine/sdk@0.1.0-RC1` |
+| Reviewed integration HEAD | `d05c59ff23a54a288f3db55e2af2860d2d9b2a4b` |
+| Merged SDK main | `027383f3d7cffaf4218c4c772880fcfcd0d0d895` |
+| Reviewed and merged tree | `e749e451906ea0f35445b97d12a59f71be39fbcc` |
+| Archive SHA-256 | `b415a00a56504052137518706387ba3dcc64a00af0a3fcbcf535cc528e1b9969` |
+| Archive SHA-512 | `868d908ebed7d9155e8e581e676c968bdd8c58d45013f337367449afdaf7c27286578fef7f5b0e8b73108ea34929aeb9e2d2b90da253657de1491d2dfcf6abcd` |
+| CORE OpenAPI SHA-256 | `d77c47d69b3bc81b1e169265e12b0d3304e8cef40865b2f0f90432242326e127` |
+
+All 12 Direct SDK CI jobs and the three CodeQL analyses for Actions, C/C++ and Python passed on the merged revision. The original qualification artifacts and the authorization and persistence observations remain in private evidence storage. [Direct SDK CI](https://github.com/VAT-Engine/sdk-php/actions/runs/46758506717) · [CodeQL](https://github.com/VAT-Engine/sdk-php/actions/runs/46758505765)
+
+The hosted controls established trusted-context isolation and rotation, zero SDK-side business dispatch on preflight denial, and zero persisted business effects after server denial. Conditional informational results preserve the source caveats. The positive controls verified one additional calculation and one committed sale revision across their exact REST duplicates. Captured calculation evidence preserved `legacy_recorded_window`, `legacy_unverifiable` and ineligible formal evidence replay. Independent observation preserved the historical calculation and found no extra effect from either duplicate.
+
+The optional hosted locked Union OSS artifact listing and byte-verified download had no approved fixture. Package-level export verification covered the accepted download behavior. Governed rate evidence, formal calculation-evidence replay and Durable Delivery remain outside this acceptance. Packagist publication, release tags and PHP-08 require separate owner authorization.
+
+## Qualification criteria and local RC1 evidence
+
+| Requirement | Local candidate evidence | Independent evidence required for acceptance |
 | --- | --- | --- |
 | Contract coverage and precision | Offline verifier of 55 operations and all fixture digests, deterministic models and 55 public methods across 14 modules. PHPUnit exercises exact int64, monetary strings, omission/null/false, request bytes and normalized 160-byte UTF-8 references. | Read and verify the backend's public contract again at hosted qualification. |
 | Ordinary authentication and environment enforcement | Catalog/fixture positives and precedence cases, typed public methods, zero credentials on anonymous calls and isolated TLS/redirection. | With approved QA keys, exercise documented scopes and environments and both filing rejections. |
@@ -83,4 +103,4 @@ The owner separately approves an existing read-only observer and the exact A ope
 
 Approve the exact window, aliases, run-specific synthetic references, active Source Profile and its historical facts, observer mappings and every applicable row in the private run record. Verify expected treatment and open reporting period before the positive cases. Stop on any unexpected dispatch, response, persistence delta, change to deployment identity, unexpected authorization or exhausted budget. Approve revocation only for run-exclusive credentials where requested.
 
-Hosted acceptance and final Gate A approval remain pending. The candidate preparation and independent acceptance of its evidence are separate from publication.
+The owner accepted the authorized cumulative hosted evidence for the exact RC1 on 1 December 2026. The qualification procedure remains available for future candidate reviews.

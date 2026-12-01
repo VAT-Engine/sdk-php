@@ -2,7 +2,7 @@
 
 ## Status and source
 
-PHP-00 through PHP-05 are accepted within their reviewed scopes. PHP-06 is independently accepted at its reviewed candidate. PHP-07 local qualification is in progress. PHP-08 through PHP-12 are planned. Gate A covers the Direct client and Gate B covers optional durable delivery. Each gate has separate acceptance and release decisions.
+PHP-00 through PHP-07, including PHP-04W, are complete within their reviewed scopes. Direct PHP Gate A is accepted for the pinned CORE release scope. PHP-08 through PHP-12 are planned. Gate A covers the Direct client and Gate B covers optional durable delivery. Each gate has separate acceptance and release decisions.
 
 The public CORE baseline is API 1.0.0, 55 operations on 51 paths and 14 logical SDK modules. The published OpenAPI was checked on 30 November 2026 against SHA-256 `d77c47d69b3bc81b1e169265e12b0d3304e8cef40865b2f0f90432242326e127`. Use the neutral bundle, policy, fixture bytes and standalone verification tooling from the accepted JavaScript source at `2e7765abd7c7acc9a70d558ba9fc7eeb2796d943`. Its durable v1 compatibility identity `55486627750498566b07bfb09941ffaea5772fe06657879ce6793c86f8d0502e` is separate. PHP verifies and accepts its own packages and hosted behavior. [Published OpenAPI](https://vat-engine.app/openapi.yaml) · [Approved bundle](https://github.com/VAT-Engine/sdk-js/tree/2e7765abd7c7acc9a70d558ba9fc7eeb2796d943/contract) · [JS plan and evidence](https://github.com/VAT-Engine/sdk-js/blob/2e7765abd7c7acc9a70d558ba9fc7eeb2796d943/MD/IMPLEMENTATION_PLAN.md)
 
@@ -108,9 +108,11 @@ Resolve the Shared SDK Standard's error detail requirement before acceptance. Re
 
 Review the lifecycle for security-patched web runtime profiles before acceptance. Record reproducible inputs, binary identities, host configuration and installed regressions for updates. Distinguish an unsupported web profile from missing ext-curl, retain fail-closed checks, and keep upgrade guidance compatible with timely native security patching.
 
-**Candidate procedure.** [Requirement matrix, archive and hosted plan](GATE_A_EVIDENCE.md) · [Native update qualification](NATIVE_RUNTIME_UPDATES.md). The bounded server error detail, reproducible archive and hosted procedure decisions are approved. Exact installed archive and Apache binary evidence are subject to independent local candidate acceptance.
+**Candidate procedure.** [Requirement matrix, archive and hosted plan](GATE_A_EVIDENCE.md) · [Native update qualification](NATIVE_RUNTIME_UPDATES.md). The bounded server error detail, reproducible archive and hosted procedure decisions are approved. Independent local acceptance verified the exact installed RC1 archive and the loaded Apache PHP and prefork modules.
 
 **Exit.** all mandatory matrix cells and owner-authorized hosted acceptance pass. Independent application verification and owner acceptance tie to exact artifact digests. Publication has its own authorization.
+
+**Acceptance on 1 December 2026.** The owner approved Direct PHP Gate A for `vat-engine/sdk@0.1.0-RC1`. [SDK PR #9](https://github.com/VAT-Engine/sdk-php/pull/9) merged at `027383f3d7cffaf4218c4c772880fcfcd0d0d895`, preserving the exact tree `e749e451906ea0f35445b97d12a59f71be39fbcc` from the reviewed integration HEAD `d05c59ff23a54a288f3db55e2af2860d2d9b2a4b`. All 12 Direct SDK CI jobs and three CodeQL jobs passed on the merged revision. The accepted RC1 archive SHA-256 is `b415a00a56504052137518706387ba3dcc64a00af0a3fcbcf535cc528e1b9969`. [Acceptance and scope](GATE_A_EVIDENCE.md#final-acceptance-on-1-december-2026) · [Direct SDK CI](https://github.com/VAT-Engine/sdk-php/actions/runs/46758506717) · [CodeQL](https://github.com/VAT-Engine/sdk-php/actions/runs/46758505765)
 
 ## Gate B · Durable Delivery
 
