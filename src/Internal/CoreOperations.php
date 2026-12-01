@@ -15,6 +15,7 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => false,
             'path' => [],
@@ -30,6 +31,7 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => false,
             'path' => [],
@@ -45,6 +47,7 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => false,
             'path' => [],
@@ -60,6 +63,7 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => true,
             'path' => [
@@ -81,6 +85,7 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => false,
             'path' => [],
@@ -96,6 +101,7 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => false,
             'path' => [],
@@ -113,6 +119,7 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => false,
             'path' => [],
@@ -128,8 +135,15 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => false,
+            'pagination' => [
+                'end' => [
+                    'omitted',
+                ],
+                'uuid' => false,
+            ],
             'path' => [],
             'query' => [
                 'country' => false,
@@ -151,6 +165,7 @@ final class CoreOperations
                 'application/json',
                 'text/csv',
             ],
+            'export' => true,
             'headers' => [],
             'informational' => false,
             'path' => [],
@@ -171,6 +186,7 @@ final class CoreOperations
                 'application/json',
                 'text/csv',
             ],
+            'export' => true,
             'headers' => [],
             'informational' => false,
             'path' => [],
@@ -190,6 +206,7 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => false,
             'path' => [],
@@ -205,6 +222,7 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => true,
             'path' => [],
@@ -227,6 +245,7 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => false,
             'path' => [],
@@ -245,6 +264,7 @@ final class CoreOperations
                 'application/json',
                 'text/csv',
             ],
+            'export' => true,
             'headers' => [],
             'informational' => false,
             'path' => [],
@@ -264,6 +284,7 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => false,
             'path' => [],
@@ -281,6 +302,7 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => false,
             'path' => [],
@@ -299,6 +321,7 @@ final class CoreOperations
                 'application/json',
                 'text/csv',
             ],
+            'export' => true,
             'headers' => [],
             'informational' => false,
             'path' => [
@@ -317,6 +340,7 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => false,
             'path' => [],
@@ -334,6 +358,7 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => false,
             'path' => [],
@@ -351,6 +376,7 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => false,
             'path' => [],
@@ -369,6 +395,7 @@ final class CoreOperations
                 'application/json',
                 'text/csv',
             ],
+            'export' => true,
             'headers' => [],
             'informational' => false,
             'path' => [],
@@ -388,6 +415,7 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => false,
             'path' => [],
@@ -403,6 +431,7 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => false,
             'path' => [],
@@ -420,8 +449,15 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => false,
+            'pagination' => [
+                'end' => [
+                    'null',
+                ],
+                'uuid' => true,
+            ],
             'path' => [],
             'query' => [
                 'classification_status' => false,
@@ -448,6 +484,7 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => false,
             'path' => [
@@ -465,6 +502,7 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => false,
             'path' => [],
@@ -486,6 +524,7 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => false,
             'path' => [
@@ -506,6 +545,7 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => false,
             'path' => [],
@@ -521,8 +561,16 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => false,
+            'pagination' => [
+                'end' => [
+                    'omitted',
+                    'null',
+                ],
+                'uuid' => false,
+            ],
             'path' => [],
             'query' => [
                 'api_key_id' => false,
@@ -547,6 +595,7 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => false,
             'path' => [],
@@ -571,6 +620,7 @@ final class CoreOperations
             'accept' => [
                 'text/csv',
             ],
+            'export' => true,
             'headers' => [],
             'informational' => false,
             'path' => [],
@@ -596,6 +646,7 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => false,
             'path' => [
@@ -613,6 +664,7 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => false,
             'path' => [],
@@ -632,6 +684,7 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => true,
             'path' => [],
@@ -652,6 +705,7 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => false,
             'path' => [],
@@ -671,6 +725,7 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => false,
             'path' => [
@@ -688,6 +743,7 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => false,
             'path' => [
@@ -705,6 +761,7 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => false,
             'path' => [],
@@ -720,6 +777,7 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => false,
             'path' => [],
@@ -735,6 +793,7 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => false,
             'path' => [],
@@ -750,6 +809,7 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => false,
             'path' => [],
@@ -765,6 +825,7 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => false,
             'path' => [],
@@ -780,6 +841,7 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => false,
             'path' => [],
@@ -795,6 +857,7 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => false,
             'path' => [],
@@ -810,6 +873,7 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => false,
             'path' => [],
@@ -825,6 +889,7 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => true,
             'path' => [],
@@ -840,6 +905,7 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => true,
             'path' => [],
@@ -855,6 +921,7 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => false,
             'path' => [],
@@ -872,6 +939,7 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => false,
             'path' => [],
@@ -889,6 +957,7 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => false,
             'path' => [],
@@ -904,6 +973,7 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => false,
             'path' => [],
@@ -922,6 +992,7 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => false,
             'path' => [],
@@ -937,6 +1008,7 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [
                 'Idempotency-Key' => false,
                 'X-Source-ID' => false,
@@ -955,6 +1027,7 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => true,
             'path' => [],
@@ -970,6 +1043,7 @@ final class CoreOperations
             'accept' => [
                 'application/json',
             ],
+            'export' => false,
             'headers' => [],
             'informational' => false,
             'path' => [],

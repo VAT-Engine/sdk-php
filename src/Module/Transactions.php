@@ -40,6 +40,52 @@ final readonly class Transactions
     }
 
     /**
+     * Lazily read pages.
+     *
+     * @param array{api_key_id?: int, country?: string, currency?: string, cursor?: string, from?: string, limit?: int, source_id?: string, source_profile_id?: int, tax_class_id?: string, to?: string} $query
+     * @param int $maxPages Bound page requests and cursor history.
+     * @param ?Closure(): bool $isCancelled
+     * @return \Generator<int, ApiResponse<\VatEngine\Sdk\Dto\TransactionListResponse>>
+     */
+    public function pages(
+        #[SensitiveParameter] array $query = [],
+        mixed $maxPages = 10_000,
+        #[SensitiveParameter] ?Closure $isCancelled = null,
+    ): \Generator {
+        /** @var \Generator<int, ApiResponse<\VatEngine\Sdk\Dto\TransactionListResponse>> $sequence */
+        $sequence = $this->operations->paginator(
+            'GET /v1/transactions',
+            $query,
+            $maxPages,
+            $isCancelled,
+        )->pages();
+        return $sequence;
+    }
+
+    /**
+     * Lazily read records.
+     *
+     * @param array{api_key_id?: int, country?: string, currency?: string, cursor?: string, from?: string, limit?: int, source_id?: string, source_profile_id?: int, tax_class_id?: string, to?: string} $query
+     * @param int $maxPages Bound page requests and cursor history.
+     * @param ?Closure(): bool $isCancelled
+     * @return \Generator<int, \VatEngine\Sdk\Dto\TransactionItem>
+     */
+    public function iterate(
+        #[SensitiveParameter] array $query = [],
+        mixed $maxPages = 10_000,
+        #[SensitiveParameter] ?Closure $isCancelled = null,
+    ): \Generator {
+        /** @var \Generator<int, \VatEngine\Sdk\Dto\TransactionItem> $sequence */
+        $sequence = $this->operations->paginator(
+            'GET /v1/transactions',
+            $query,
+            $maxPages,
+            $isCancelled,
+        )->items();
+        return $sequence;
+    }
+
+    /**
      * Call CORE GET /v1/transactions/aggregated.
      *
      * @param array{api_key_id?: int, country?: string, currency?: string, from?: string, group_by?: string, source_id?: string, source_profile_id?: int, to?: string} $query

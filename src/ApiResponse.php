@@ -6,6 +6,7 @@ namespace VatEngine\Sdk;
 
 use LogicException;
 use SensitiveParameter;
+use VatEngine\Sdk\Client\ClientException;
 use VatEngine\Sdk\Dto\Record;
 use WeakMap;
 
@@ -18,6 +19,8 @@ final class ApiResponse
 {
     /** @var WeakMap<object, array<string, list<string>>>|null */
     private static ?WeakMap $headers = null;
+    /** @var WeakMap<object, Download>|null */
+    private static ?WeakMap $downloads = null;
 
     /**
      * @internal
@@ -29,9 +32,14 @@ final class ApiResponse
         public readonly string $mediaType,
         #[SensitiveParameter] public readonly Record|Download $data,
         #[SensitiveParameter] array $headers,
+        #[SensitiveParameter] ?Download $download = null,
     ) {
         self::$headers ??= new WeakMap();
         self::$headers[$this] = $headers;
+        if ($download !== null) {
+            self::$downloads ??= new WeakMap();
+            self::$downloads[$this] = $download;
+        }
     }
 
     /** @return list<string> Untrusted server metadata. */
@@ -43,6 +51,21 @@ final class ApiResponse
     public function requestId(): ?string
     {
         return $this->header('x-request-id')[0] ?? null;
+    }
+
+    /** Verify a documented export against independently supplied SHA-256 and/or decoded byte length. */
+    public function prepareDownload(
+        #[SensitiveParameter] mixed $expectedSha256Hex = null,
+        mixed $expectedByteLength = null,
+    ): PreparedDownload {
+        $download = self::$downloads[$this] ?? throw new ClientException('invalid_request');
+        return PreparedDownload::prepare(
+            $download,
+            $this->mediaType,
+            $this->header('content-disposition'),
+            $expectedSha256Hex,
+            $expectedByteLength,
+        );
     }
 
     private function __clone()

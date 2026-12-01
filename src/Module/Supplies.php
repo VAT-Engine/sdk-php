@@ -40,6 +40,52 @@ final readonly class Supplies
     }
 
     /**
+     * Lazily read pages.
+     *
+     * @param array{classification_status?: string, country?: string, currency?: string, cursor?: string, event_id?: string, from?: string, limit?: int, order_id?: string, rate_category?: string, source_id?: string, source_profile_id?: string, to?: string} $query
+     * @param int $maxPages Bound page requests and cursor history.
+     * @param ?Closure(): bool $isCancelled
+     * @return \Generator<int, ApiResponse<\VatEngine\Sdk\Dto\CommittedSupplyPage>>
+     */
+    public function pages(
+        #[SensitiveParameter] array $query = [],
+        mixed $maxPages = 10_000,
+        #[SensitiveParameter] ?Closure $isCancelled = null,
+    ): \Generator {
+        /** @var \Generator<int, ApiResponse<\VatEngine\Sdk\Dto\CommittedSupplyPage>> $sequence */
+        $sequence = $this->operations->paginator(
+            'GET /v1/supplies',
+            $query,
+            $maxPages,
+            $isCancelled,
+        )->pages();
+        return $sequence;
+    }
+
+    /**
+     * Lazily read records.
+     *
+     * @param array{classification_status?: string, country?: string, currency?: string, cursor?: string, event_id?: string, from?: string, limit?: int, order_id?: string, rate_category?: string, source_id?: string, source_profile_id?: string, to?: string} $query
+     * @param int $maxPages Bound page requests and cursor history.
+     * @param ?Closure(): bool $isCancelled
+     * @return \Generator<int, \VatEngine\Sdk\Dto\CommittedSupplyRecord>
+     */
+    public function iterate(
+        #[SensitiveParameter] array $query = [],
+        mixed $maxPages = 10_000,
+        #[SensitiveParameter] ?Closure $isCancelled = null,
+    ): \Generator {
+        /** @var \Generator<int, \VatEngine\Sdk\Dto\CommittedSupplyRecord> $sequence */
+        $sequence = $this->operations->paginator(
+            'GET /v1/supplies',
+            $query,
+            $maxPages,
+            $isCancelled,
+        )->items();
+        return $sequence;
+    }
+
+    /**
      * Call CORE GET /v1/supplies/{id}.
      *
      * @param string $id

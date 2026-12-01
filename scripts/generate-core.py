@@ -28,6 +28,11 @@ INFORMATIONAL = {
     "GET /v1/vat/sme-thresholds",
     "POST /v1/vat/sme-eligibility",
 }
+PAGINATION = {
+    "GET /v1/information/customer-vat/events": ("eventPages", "iterateEvents", "CustomerVATResult"),
+    "GET /v1/supplies": ("pages", "iterate", "CommittedSupplyRecord"),
+    "GET /v1/transactions": ("pages", "iterate", "TransactionItem"),
+}
 NOTES = {
     "POST /agent/auth": "Start registration for caller-driven approval. Keep the claim token private.",
     "POST /agent/auth/claim": "Claim once with an approved token. Installing the returned key is a separate caller action.",
@@ -232,6 +237,43 @@ def render_module(name, methods):
     ]) + "\n" + "\n".join(methods) + "}\n")
 
 
+def render_pagination(spec, operation, query, response):
+    page_method, item_method, item = PAGINATION[operation]
+    query_type = field_shape((name, param.get("required", False), input_hint(spec, param["schema"]))
+                             for name, param in query.items())
+    page = f"ApiResponse<\\{BASE}\\Dto\\{response}>"
+    item = f"\\{BASE}\\Dto\\{item}"
+    methods = []
+    for name, target, result in ((page_method, "pages", page), (item_method, "items", item)):
+        generator = f"\\Generator<int, {result}>"
+        methods.append("\n".join([
+            "    /**",
+            "     * Lazily read " + ("pages." if target == "pages" else "records."),
+            "     *",
+            f"     * @param {query_type} $query",
+            "     * @param int $maxPages Bound page requests and cursor history.",
+            "     * @param ?Closure(): bool $isCancelled",
+            f"     * @return {generator}",
+            "     */",
+            f"    public function {name}(",
+            "        #[SensitiveParameter] array $query = [],",
+            "        mixed $maxPages = 10_000,",
+            "        #[SensitiveParameter] ?Closure $isCancelled = null,",
+            "    ): \\Generator {",
+            f"        /** @var {generator} $sequence */",
+            "        $sequence = $this->operations->paginator(",
+            f"            {php(operation)},",
+            "            $query,",
+            "            $maxPages,",
+            "            $isCancelled,",
+            f"        )->{target}();",
+            "        return $sequence;",
+            "    }",
+            "",
+        ]))
+    return methods
+
+
 def render_facade(modules):
     lines = [HEADER + f"namespace {BASE};", "",
              "use Closure;", "use SensitiveParameter;",
@@ -277,8 +319,11 @@ def generate():
     operations = collect_operations(spec)
     groups = json.loads((CONTRACT / "modules.json").read_text())["modules"]
     names = json.loads((ROOT / "scripts/core-methods.json").read_text())
+    catalog = json.loads((CONTRACT / "operations.json").read_text())["operations"]
     if set(names) != operations.keys() or Counter(op for ops in groups.values() for op in ops) != Counter(operations.keys()):
         raise ValueError("The method map and module inventory must cover CORE exactly once.")
+    if set(PAGINATION) != {key for key, entry in catalog.items() if entry["pagination"] is not None}:
+        raise ValueError("The iterator map must cover the pinned cursor operations exactly.")
     records = {}
     metadata = {}
     output = {"src/VatClient.php": render_facade(groups)}
@@ -316,12 +361,28 @@ def generate():
                    for kind, fields in params.items()},
                 "informational": operation in INFORMATIONAL,
                 "selectFormat": len(media) > 1 and "format" in params["query"],
+                "export": any("Content-Disposition" in item["headers"]
+                              for status, item in catalog[operation]["responses"].items() if status.startswith("2")),
                 "accept": media,
                 "responses": {str(status): {key: BASE + "\\Dto\\" + dto if dto else False for key, dto in content.items()}
                               for status, content in responses.items()},
             }
             methods.append(render_method(spec, operation, name, params,
                                          body.get("content", {}).get("application/json", {}).get("schema"), responses))
+            if operation in PAGINATION:
+                entry = catalog[operation]
+                if not operation.startswith("GET ") or entry["behavior"] != "read_only" or entry["authentication"] != "api_key":
+                    raise ValueError(f"An iterator must use an authenticated GET read: {operation}.")
+                pagination = entry["pagination"]
+                if pagination["parameter"] != "cursor" or pagination["response"] != "next_cursor":
+                    raise ValueError(f"Unknown cursor fields for {operation}.")
+                if not pagination["end"] or set(pagination["end"]) - {"null", "omitted"}:
+                    raise ValueError(f"Unknown cursor termination for {operation}.")
+                metadata[operation]["pagination"] = {
+                    "end": pagination["end"],
+                    "uuid": params["query"]["cursor"]["schema"].get("format") == "uuid",
+                }
+                methods.extend(render_pagination(spec, operation, params["query"], responses[200]["application/json"]))
             returned = ", ".join(sorted({dto or "Download" for content in responses.values() for dto in content.values()}))
             docs.append(f"| `{group}()->{name}()` | `{operation}` | {returned} |")
         output[f"src/Module/{upper(group)}.php"] = render_module(group, methods)
@@ -336,6 +397,11 @@ def generate():
         + f"    public const array OPERATIONS = {php(metadata, 1)};\n}}\n"
     )
     output["scripts/core-api-files.json"] = json.dumps(sorted(output), indent=2) + "\n"
+    docs += [
+        "",
+        "See the [pagination examples](../README.md#paginate) for typed page and item iterators, "
+        "and [download exports](../README.md#download-exports) for byte and digest verification.",
+    ]
     output["MD/CORE_API.md"] = "\n".join(docs) + "\n"
     return output
 

@@ -60,7 +60,11 @@ final class CoreApiTest extends TestCase
             ? Schema::DEFINITIONS["$operation response $status"] ?? null
             : null;
         $output = $schema === null ? null : self::sample($schema);
+        $export = isset($record['responses'][$status]['headers']['Content-Disposition']);
         $bytes = $schema === null ? "original,bytes\r\n" : json_encode($output, JSON_THROW_ON_ERROR);
+        if ($export && $schema !== null) {
+            $bytes = json_encode($output, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT) . "\n";
+        }
         $adapter = new ClientTestAdapter([
             new Response($status, ['content-type' => [$media], 'x-request-id' => ['case-id']], $bytes),
         ]);
@@ -87,6 +91,10 @@ final class CoreApiTest extends TestCase
         self::assertSame(explode(';', $media, 2)[0], $response->mediaType);
         self::assertSame('case-id', $response->requestId());
         self::assertSame([$media], $response->header('Content-Type'));
+        if ($export) {
+            $download = $response->prepareDownload(hash('sha256', $bytes), strlen($bytes));
+            self::assertSame($bytes, $download->bytes());
+        }
         if ($schema === null) {
             self::assertInstanceOf(Download::class, $response->data);
             self::assertSame($bytes, $response->data->bytes());
@@ -165,7 +173,12 @@ final class CoreApiTest extends TestCase
         foreach ($groups as $group => $members) {
             $module = new ReflectionClass($client->{$group}());
             $actual = array_map(static fn ($method) => $method->name, $module->getMethods());
-            self::assertEqualsCanonicalizing(['__construct', ...array_map(
+            $extensions = match ($group) {
+                'transactions', 'supplies' => ['pages', 'iterate'],
+                'customerVat' => ['eventPages', 'iterateEvents'],
+                default => [],
+            };
+            self::assertEqualsCanonicalizing(['__construct', ...$extensions, ...array_map(
                 static fn ($operation) => $methodMap[$operation],
                 $members,
             )], $actual);
