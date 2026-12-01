@@ -29,8 +29,8 @@ RUNTIME_FILES = {"src/Platform.php", "src/Generated/Schema.php", "src/Generated/
         "ReplayPolicy", "ResilienceOptions", "Scope", "TrustedBinding", "WorkerResolverBudget",
     )
 } | {
-    "src/ApiResponse.php", "src/Download.php", "src/Dto/Record.php",
-    "src/Internal/OperationClient.php", "src/Internal/SupplyReferences.php",
+    "src/ApiResponse.php", "src/Download.php", "src/Dto/Record.php", "src/PreparedDownload.php",
+    "src/Internal/OperationClient.php", "src/Internal/Paginator.php", "src/Internal/SupplyReferences.php",
 } | set(json.loads((ROOT / "scripts/core-api-files.json").read_text()))
 ENV = {
     **os.environ,

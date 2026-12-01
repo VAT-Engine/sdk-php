@@ -2,7 +2,7 @@
 
 ## Status and source
 
-PHP-00 through PHP-04W are accepted within their reviewed scopes. PHP-05 is ready for independent review. PHP-06 through PHP-12 are planned. Gate A covers the Direct client and Gate B covers optional durable delivery. Each gate has separate acceptance and release decisions.
+PHP-00 through PHP-05 are accepted within their reviewed scopes. PHP-06 is ready for independent review. PHP-07 through PHP-12 are planned. Gate A covers the Direct client and Gate B covers optional durable delivery. Each gate has separate acceptance and release decisions.
 
 The public CORE baseline is API 1.0.0, 55 operations on 51 paths and 14 logical SDK modules. The published OpenAPI was checked on 30 November 2026 against SHA-256 `d77c47d69b3bc81b1e169265e12b0d3304e8cef40865b2f0f90432242326e127`. Use the neutral bundle, policy, fixture bytes and standalone verification tooling from the accepted JavaScript source at `2e7765abd7c7acc9a70d558ba9fc7eeb2796d943`. Its durable v1 compatibility identity `55486627750498566b07bfb09941ffaea5772fe06657879ce6793c86f8d0502e` is separate. PHP verifies and accepts its own packages and hosted behavior. [Published OpenAPI](https://vat-engine.app/openapi.yaml) · [Approved bundle](https://github.com/VAT-Engine/sdk-js/tree/2e7765abd7c7acc9a70d558ba9fc7eeb2796d943/contract) · [JS plan and evidence](https://github.com/VAT-Engine/sdk-js/blob/2e7765abd7c7acc9a70d558ba9fc7eeb2796d943/MD/IMPLEMENTATION_PLAN.md)
 
@@ -86,11 +86,17 @@ Depends on accepted PHP-04W and reviewed ergonomics. Implement all 55 explicit t
 
 **Candidate evidence.** The generated facade maps 55 operation identities, including 13 without operation IDs, to 14 modules. The executable matrix covers all 61 declared success status/media combinations and a representative structured failure per operation. Focused tests cover exact int64 record-to-download, reference normalization, strict context, replay and failed decoding after a potentially committed write. Installed FPM and Apache exercise the public health and committed supply methods. [CORE method inventory](CORE_API.md) · [Public API design](ARCHITECTURE.md#php-05-public-core-modules)
 
+**Acceptance.** Independent review approved candidate `caf6e0852e3528deb4504e878e539931d858ef31`. [PR #7](https://github.com/VAT-Engine/sdk-php/pull/7) merged at `25dba06cabf3828e96cfe436c2737c1e64bf4e28` with the exact tree `7906e7d93bd0f4753ccb8c796bbeb5b4062c7470`. All 12 [merged-main checks](https://github.com/VAT-Engine/sdk-php/actions/runs/46650413457) passed.
+
 ### PHP-06 · Pagination, exports and developer experience
 
 Depends on PHP-05. Add lazy, typed iterator support for all cursor operations. Bind filters/context/credential to the iterator, reject continuation after incompatible rotation, and detect non-progressing cursors. Support bounded CSV, structured JSON and immutable artifact downloads with exact digest verification and safe filenames. Add concise usage examples and sanitized context/retry diagnostics.
 
 **Exit.** controlled tests prove operation-specific termination, no account crossing, cancellation, exact bytes and bounded memory. Independent clean consumer reviews installation, navigation, IDE types and practical scenarios.
+
+**Candidate evidence.** The three cursor operations have typed page and item generators. Regressions exercise lazy network access, credential generation changes, cancellation, pinned context assertions, operation-specific completion and cursor cycles. Export cases cover typed JSON and byte-preserving CSV and artifacts, integrity failures and unsafe filenames. Boundary tests exercise 1 MiB request, 16 MiB typed response and configurable transport limits independently. The offline installed consumer traverses a two-page response and verifies an immutable download. [Usage examples](../README.md#paginate) · [Design](ARCHITECTURE.md#php-06-pagination-and-exports)
+
+**Independent review follow-up.** With exception arguments enabled, synthetic starting and continuation cursors, invalid page limits and invalid export length arguments stay redacted. Explicit export metadata and byte access are covered separately. An on-demand adapter exercises 4,096 pages to normal termination and 2,048 pages to cancellation. Weak references verify that completed pages, DTOs and transport responses are released. Live heap growth is checked against an independently measured SHA-256 key table plus 1 MiB of headroom. PHP may retain the final yielded page until the closed generator is released. Both paths verify exact dispatch counts. [PHP-06 PR](https://github.com/VAT-Engine/sdk-php/pull/8)
 
 ### PHP-07 · Gate A acceptance and release candidate
 

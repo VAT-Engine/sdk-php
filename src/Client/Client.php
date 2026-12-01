@@ -9,6 +9,7 @@ use LogicException;
 use SensitiveParameter;
 use Throwable;
 use VatEngine\Sdk\Generated\OperationPolicy;
+use VatEngine\Sdk\Internal\CoreOperations;
 use VatEngine\Sdk\Transport\Request;
 use VatEngine\Sdk\Transport\Response;
 use VatEngine\Sdk\Transport\Transport;
@@ -26,6 +27,7 @@ final class Client
     private readonly Circuit $anonymous;
     private Circuit $authenticated;
     private int $revocation = 0;
+    private int $credentialGeneration = 0;
     private bool $bindingInvalid = false;
 
     /** @param ?Closure(array{phase: string, operation: string, attempt: int}): void $diagnostic */
@@ -55,6 +57,7 @@ final class Client
             throw new ClientException('invalid_credential');
         }
         if ($key !== $this->key) {
+            ++$this->credentialGeneration;
             $this->key = $key;
             $this->authenticated = new Circuit($this->options);
         }
@@ -64,6 +67,7 @@ final class Client
     public function revokeApiKey(): void
     {
         ++$this->revocation;
+        ++$this->credentialGeneration;
         $this->key = null;
         $this->authenticated = new Circuit($this->options);
     }
@@ -78,6 +82,52 @@ final class Client
         #[SensitiveParameter] Request $request,
         #[SensitiveParameter] ?Closure $isCancelled = null,
     ): Response {
+        return $this->invoke($operation, $request, $isCancelled);
+    }
+
+    /**
+     * @internal Capture the credential generation and destination synchronously, without network I/O.
+     * @return array{Closure(): bool, ?TrustedBinding, string}
+     */
+    public function paginationSession(): array
+    {
+        $generation = $this->credentialGeneration;
+        return [
+            fn (): bool => $this->credentialGeneration === $generation,
+            $this->binding,
+            $this->transport->destination(),
+        ];
+    }
+
+    /**
+     * @internal Only an anchored CORE cursor read can add a pagination assertion.
+     * @param Closure(): bool $isCancelled
+     */
+    public function requestPage(
+        #[SensitiveParameter] string $operation,
+        #[SensitiveParameter] Request $request,
+        #[SensitiveParameter] Closure $isCancelled,
+        #[SensitiveParameter] TrustedBinding $anchor,
+    ): Response {
+        $policy = OperationPolicy::OPERATIONS[$operation] ?? null;
+        if (
+            $policy === null || !isset(CoreOperations::OPERATIONS[$operation]['pagination'])
+            || $policy['authentication'] !== 'api_key'
+            || $policy['behavior'] !== 'read_only'
+            || !$anchor->matchesDestination($this->transport->destination())
+        ) {
+            throw new ClientException('invalid_operation');
+        }
+        return $this->invoke($operation, $request, $isCancelled, $anchor);
+    }
+
+    /** @param ?Closure(): bool $isCancelled */
+    private function invoke(
+        #[SensitiveParameter] string $operation,
+        #[SensitiveParameter] Request $request,
+        #[SensitiveParameter] ?Closure $isCancelled,
+        #[SensitiveParameter] ?TrustedBinding $anchor = null,
+    ): Response {
         $started = hrtime(true);
         $deadline = $started + $this->options->timeoutMs * 1_000_000;
         $policy = OperationPolicy::OPERATIONS[$operation] ?? null;
@@ -87,6 +137,7 @@ final class Client
         $usesKey = $policy['authentication'] === 'api_key';
         $key = $usesKey ? ($this->key ?? throw new ClientException('credential_required')) : null;
         $binding = $usesKey ? $this->binding : null;
+        $expectedContext = $binding ?? $anchor;
         $mutation = $policy['behavior'] === 'mutation';
         $retryUntil = $mutation ? min($deadline, $started + self::MUTATION_REPLAY_NS) : $deadline;
         $headers = $request->headers();
@@ -96,8 +147,8 @@ final class Client
         if ($key !== null) {
             $headers['x-api-key'] = $key;
         }
-        if ($binding !== null && $policy['contextAssertion']) {
-            $headers['x-vat-expected-context'] = $binding->assertion();
+        if ($expectedContext !== null && $policy['contextAssertion']) {
+            $headers['x-vat-expected-context'] = $expectedContext->assertion();
         }
         $frozen = new Request($request->method, $request->target(), $headers, $request->body());
         $epoch = $this->revocation;
@@ -111,6 +162,9 @@ final class Client
         $health = 'neutral';
         $uncertain = false;
         try {
+            if ($probe) {
+                $this->emit('circuit_half_open', $operation, 0);
+            }
             if ($binding !== null && $operation !== self::CONTEXT) {
                 $preflight = new Request('GET', '/v1/auth/context', [
                     'X-API-Key' => $key, 'Accept' => 'application/json',
@@ -159,7 +213,10 @@ final class Client
                     $successful = $response->status >= 200 && $response->status < 300;
                     $reported = $response->header('x-vat-environment');
                     $possibleWrite = $response->status === 408 || $response->status >= 500 || $successful;
-                    if ($binding !== null && $reported !== [] && $reported !== [$binding->environment->value]) {
+                    if (
+                        $expectedContext !== null && $reported !== []
+                        && $reported !== [$expectedContext->environment->value]
+                    ) {
                         if ($mutation && $possibleWrite) {
                             $this->bindingInvalid = true;
                             $uncertain = true;
@@ -199,7 +256,10 @@ final class Client
                 }
             }
         } finally {
-            $circuit->finish($ticket, $health);
+            $transition = $circuit->finish($ticket, $health);
+            if ($transition !== null) {
+                $this->emit($transition, $operation, 0);
+            }
         }
     }
 

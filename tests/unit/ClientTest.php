@@ -123,6 +123,26 @@ final class ClientTest extends TestCase
         self::assertSame([], $adapter->requests);
     }
 
+    public function testInvalidOperationInputRemainsRedactedInArgumentTraces(): void
+    {
+        $adapter = new ClientTestAdapter([]);
+        $client = new Client(self::transport($adapter), self::KEY);
+        $operation = 'GET /health?invalid=' . self::KEY;
+        $old = ini_set('zend.exception_ignore_args', '0');
+        try {
+            $client->request($operation, new Request('GET', '/health'));
+            self::fail('An unknown operation was accepted.');
+        } catch (ClientException $error) {
+            self::assertSame('invalid_operation', $error->kind);
+            self::assertStringNotContainsString(self::KEY, print_r($error->getTrace(), true));
+            self::assertCount(0, $adapter->requests);
+        } finally {
+            if ($old !== false) {
+                ini_set('zend.exception_ignore_args', $old);
+            }
+        }
+    }
+
     public function testCredentialRotationAndLocalRevocationWithStrictScope(): void
     {
         $adapter = new ClientTestAdapter([

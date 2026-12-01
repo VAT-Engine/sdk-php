@@ -35,10 +35,10 @@ final class Circuit
     }
 
     /** @param 'healthy'|'failure'|'neutral' $health */
-    public function finish(int $ticket, string $health): void
+    public function finish(int $ticket, string $health): ?string
     {
         if (!$this->current($ticket)) {
-            return;
+            return null;
         }
         if ($health === 'healthy') {
             $this->failures = 0;
@@ -46,14 +46,17 @@ final class Circuit
                 ++$this->generation;
                 $this->probing = false;
                 $this->openUntil = 0;
+                return 'circuit_closed';
             }
 
-            return;
+            return null;
         }
         if ($this->probing || ($health === 'failure' && ++$this->failures >= $this->options->failureThreshold)) {
             ++$this->generation;
             $this->probing = false;
             $this->openUntil = hrtime(true) + $this->options->cooldownMs * 1_000_000;
+            return 'circuit_open';
         }
+        return null;
     }
 }

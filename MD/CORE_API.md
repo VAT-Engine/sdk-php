@@ -61,3 +61,5 @@ Module methods return `ApiResponse<T>`. The table lists the type of `$response->
 | `transactions()->get()` | `GET /v1/transactions/{id}` | TransactionDetailResponse |
 | `vat()->getRate()` | `GET /v1/vat/rates` | VatRateResponse |
 | `vat()->calculateAndPersist()` | `POST /v1/vat/calculate` | VatCalculateResponse |
+
+See the [pagination examples](../README.md#paginate) for typed page and item iterators, and [download exports](../README.md#download-exports) for byte and digest verification.

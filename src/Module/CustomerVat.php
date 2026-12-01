@@ -77,6 +77,52 @@ final readonly class CustomerVat
     }
 
     /**
+     * Lazily read pages.
+     *
+     * @param array{country?: string, cursor?: string, event_id?: string, limit?: int, pending_only?: bool, period?: string} $query
+     * @param int $maxPages Bound page requests and cursor history.
+     * @param ?Closure(): bool $isCancelled
+     * @return \Generator<int, ApiResponse<\VatEngine\Sdk\Dto\CustomerVATEventsResponse>>
+     */
+    public function eventPages(
+        #[SensitiveParameter] array $query = [],
+        #[SensitiveParameter] mixed $maxPages = 10_000,
+        #[SensitiveParameter] ?Closure $isCancelled = null,
+    ): \Generator {
+        /** @var \Generator<int, ApiResponse<\VatEngine\Sdk\Dto\CustomerVATEventsResponse>> $sequence */
+        $sequence = $this->operations->paginator(
+            'GET /v1/information/customer-vat/events',
+            $query,
+            $maxPages,
+            $isCancelled,
+        )->pages();
+        return $sequence;
+    }
+
+    /**
+     * Lazily read records.
+     *
+     * @param array{country?: string, cursor?: string, event_id?: string, limit?: int, pending_only?: bool, period?: string} $query
+     * @param int $maxPages Bound page requests and cursor history.
+     * @param ?Closure(): bool $isCancelled
+     * @return \Generator<int, \VatEngine\Sdk\Dto\CustomerVATResult>
+     */
+    public function iterateEvents(
+        #[SensitiveParameter] array $query = [],
+        #[SensitiveParameter] mixed $maxPages = 10_000,
+        #[SensitiveParameter] ?Closure $isCancelled = null,
+    ): \Generator {
+        /** @var \Generator<int, \VatEngine\Sdk\Dto\CustomerVATResult> $sequence */
+        $sequence = $this->operations->paginator(
+            'GET /v1/information/customer-vat/events',
+            $query,
+            $maxPages,
+            $isCancelled,
+        )->items();
+        return $sequence;
+    }
+
+    /**
      * Call CORE GET /v1/information/customer-vat/ioss.
      *
      * @param array{format?: string, period: string} $query
