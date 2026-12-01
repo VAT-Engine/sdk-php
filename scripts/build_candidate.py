@@ -2,12 +2,15 @@
 """Build a reproducible Composer candidate and qualify its offline installation."""
 
 import argparse
+from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
 import shutil
+import stat
 import tarfile
 import tempfile
+import zipfile
 
 from check_distribution import ENV, PACKAGE, ROOT, check_zip, install, run, tracked_package
 
@@ -28,6 +31,20 @@ def build(base, exported, composer, env):
             **env, "COMPOSER_HOME": str(base / "composer"),
         })
     return base / ARCHIVE_NAME
+
+
+def normalize_composer_zip(archive, expected, epoch):
+    check_zip(archive, expected, rooted=False)
+    canonical = archive.parent / "normalized" / ARCHIVE_NAME
+    canonical.parent.mkdir()
+    timestamp = datetime.fromtimestamp(epoch, timezone.utc).timetuple()[:6]
+    with zipfile.ZipFile(archive) as source, zipfile.ZipFile(canonical, "x") as target:
+        for name in sorted(expected):
+            entry = zipfile.ZipInfo(name, date_time=timestamp)
+            entry.create_system = 3
+            entry.external_attr = (stat.S_IFREG | 0o644) << 16
+            target.writestr(entry, source.read(name), compress_type=zipfile.ZIP_STORED)
+    return canonical
 
 
 def main():
@@ -57,8 +74,8 @@ def main():
         base = Path(directory)
         exported = base / "source.tar"
         run("git", "archive", "--format=tar", f"--output={exported}", revision)
-        first = build(base / "one", exported, args.composer, env)
-        second = build(base / "two", exported, args.composer, env)
+        first = normalize_composer_zip(build(base / "one", exported, args.composer, env), expected, int(epoch))
+        second = normalize_composer_zip(build(base / "two", exported, args.composer, env), expected, int(epoch))
         check_zip(first, expected, rooted=False)
         check_zip(second, expected, rooted=False)
         payload = first.read_bytes()
@@ -80,6 +97,7 @@ def main():
             "sourceCommit": revision, "sourceTree": tree, "sourceDateEpoch": int(epoch),
             "openapiSha256": hashlib.sha256(contract).hexdigest(), "files": len(expected),
             "composer": composer, "php": php, "consumerProfile": args.profile,
+            "archiveFormat": "ZIP_STORED with UTC Git commit timestamps and 0644 file modes",
         }
         args.output.mkdir(parents=True, exist_ok=True)
         with (args.output / ARCHIVE_NAME).open("xb") as destination, first.open("rb") as source:

@@ -87,7 +87,8 @@ $binaryIdentity = static function (): array {
     ksort($mappings);
     return [
         'executable' => basename($executable), 'executableSha256' => $hash, 'mappings' => $mappings,
-        'php' => PHP_VERSION, 'phpIntBytes' => PHP_INT_SIZE, 'phpZts' => PHP_ZTS, 'libcurlHost' => curl_version()['host'],
+        'php' => PHP_VERSION, 'phpIntBytes' => PHP_INT_SIZE, 'phpZts' => PHP_ZTS,
+        'libcurlHost' => curl_version()['host'],
     ];
 };
 
