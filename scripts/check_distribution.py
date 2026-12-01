@@ -28,7 +28,10 @@ RUNTIME_FILES = {"src/Platform.php", "src/Generated/Schema.php", "src/Generated/
         "Circuit", "Client", "ClientException", "Environment", "HttpFailure",
         "ReplayPolicy", "ResilienceOptions", "Scope", "TrustedBinding", "WorkerResolverBudget",
     )
-}
+} | {
+    "src/ApiResponse.php", "src/Download.php", "src/Dto/Record.php",
+    "src/Internal/OperationClient.php", "src/Internal/SupplyReferences.php",
+} | set(json.loads((ROOT / "scripts/core-api-files.json").read_text()))
 ENV = {
     **os.environ,
     "COMPOSER_DISABLE_NETWORK": "1",
