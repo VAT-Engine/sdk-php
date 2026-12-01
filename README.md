@@ -57,6 +57,12 @@ Configure the transport at construction using `new Transport(options: new Option
 
 A `diagnostic` observer on `VatClient` receives the phase, operation template and attempt number without keys, context IDs, query values or bodies. Circuit transitions use `circuit_open`, `circuit_half_open` and `circuit_closed` with attempt zero. Agent registration, credential claiming and installing the resulting key remain separate caller actions.
 
+## Errors and runtime upgrades
+
+SDK exceptions expose a stable kind and optional HTTP status. Call `serverCode()`, `serverDetail()`, `requestId()` and `retryAfterSeconds()` deliberately when handling a failure. The detail accessor returns up to 1,024 UTF-8 bytes of single-line text from a valid bounded error envelope, or null when the field is absent or unusable. Server metadata is untrusted and may contain private data. Use the exception kind and status in logs. Escape detail for the intended display context and omit it where disclosure is inappropriate.
+
+On the reference adapter, `curl_unavailable` covers missing ext-curl and unsupported CLI curl prerequisites. `unsupported_web_profile` identifies an installed web runtime that failed qualification. Review [the native upgrade workflow](https://github.com/VAT-Engine/sdk-php/blob/main/MD/NATIVE_RUNTIME_UPDATES.md) before changing packages in an FPM or Apache pool.
+
 - [PHP-00 through PHP-12 implementation plan](https://github.com/VAT-Engine/sdk-php/blob/main/MD/IMPLEMENTATION_PLAN.md)
 - [Architecture and compatibility decisions](https://github.com/VAT-Engine/sdk-php/blob/main/MD/ARCHITECTURE.md)
 - [Web-SAPI runtime profile](https://github.com/VAT-Engine/sdk-php/blob/main/MD/WEB_SAPI_PROPOSAL.md#php-04w-candidate-profile)

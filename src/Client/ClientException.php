@@ -11,7 +11,7 @@ use WeakMap;
 
 final class ClientException extends RuntimeException
 {
-    /** @var WeakMap<self, array{code: ?string, requestId: ?string, retryAfter: ?int}>|null */
+    /** @var WeakMap<self, array{code: ?string, detail: ?string, requestId: ?string, retryAfter: ?int}>|null */
     private static ?WeakMap $serverFields = null;
 
     public function __construct(
@@ -21,13 +21,19 @@ final class ClientException extends RuntimeException
         #[SensitiveParameter] ?string $requestId = null,
         ?int $retryAfterSeconds = null,
         public readonly ?string $lastFailure = null,
+        #[SensitiveParameter] mixed $serverDetail = null,
     ) {
         parent::__construct('VAT Engine: ' . $kind);
-        if ($serverCode !== null || $requestId !== null || $retryAfterSeconds !== null) {
+        $detail = is_string($serverDetail) && $serverDetail !== '' && strlen($serverDetail) <= 1024
+            && preg_match('/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u', $serverDetail) === 0
+            ? $serverDetail
+            : null;
+        if ($serverCode !== null || $detail !== null || $requestId !== null || $retryAfterSeconds !== null) {
             // Keep untrusted fields out of the instance, its default dump and var_export().
             self::$serverFields ??= new WeakMap();
             self::$serverFields[$this] = [
                 'code' => $serverCode,
+                'detail' => $detail,
                 'requestId' => $requestId,
                 'retryAfter' => $retryAfterSeconds,
             ];
@@ -38,6 +44,12 @@ final class ClientException extends RuntimeException
     public function serverCode(): ?string
     {
         return self::$serverFields[$this]['code'] ?? null;
+    }
+
+    /** Untrusted, optional server text for explicit handling. Do not copy it to logs or display it without escaping. */
+    public function serverDetail(): ?string
+    {
+        return self::$serverFields[$this]['detail'] ?? null;
     }
 
     /** Untrusted server metadata for deliberate application handling. */

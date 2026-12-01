@@ -113,6 +113,11 @@ jobs:
         run: |
           docker run --rm --network none --volume "${PWD}:/sdk:ro" vat-sdk-web-sapi \
             python3 /sdk/tests/support/web-sapi/run.py "$QUALIFICATION_PROFILE"
+      - name: Verify missing ext-curl separately from unsupported web admission
+        if: matrix.profile == 'mismatched'
+        run: |
+          docker run --rm --network none --volume "${PWD}:/sdk:ro" vat-sdk-web-sapi \
+            python3 /sdk/tests/support/web-sapi/run.py missing-curl
 
   distribution:
     name: Distribution / ${{ matrix.profile }}
@@ -147,3 +152,12 @@ jobs:
       - run: |
           python3 -B scripts/check_distribution.py \
             --revision "$GITHUB_SHA" --profile "${{ matrix.profile }}" --vcs-zip "$RUNNER_TEMP/vcs-dist.zip"
+      - name: Reproduce and qualify the exact local candidate
+        env:
+          CANDIDATE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          umask 022
+          git switch --detach "$CANDIDATE_COMMIT"
+          python3 -B scripts/build_candidate.py \
+            --revision "$CANDIDATE_COMMIT" --profile "${{ matrix.profile }}" --output "$RUNNER_TEMP/candidate"
+          (cd "$RUNNER_TEMP/candidate" && sha256sum --check SHA256SUMS)
