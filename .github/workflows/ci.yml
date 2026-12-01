@@ -82,6 +82,37 @@ jobs:
               grep -E "php-64bit.*missing" /tmp/requirements
             '
 
+  web-sapi:
+    name: Installed web-SAPI / ${{ matrix.profile }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - profile: fpm
+            image: alpine
+          - profile: apache
+            image: alpine
+          - profile: mismatched
+            image: alpine
+          - profile: threaded
+            image: threaded
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Build the stock qualification image
+        env:
+          QUALIFICATION_IMAGE: ${{ matrix.image }}
+        run: docker build --target "$QUALIFICATION_IMAGE" --tag vat-sdk-web-sapi tests/support/web-sapi
+      - name: Install and exercise the Direct archive on an isolated loopback network
+        env:
+          QUALIFICATION_PROFILE: ${{ matrix.profile }}
+        run: |
+          docker run --rm --network none --volume "${PWD}:/sdk:ro" vat-sdk-web-sapi \
+            python3 /sdk/tests/support/web-sapi/run.py "$QUALIFICATION_PROFILE"
+
   distribution:
     name: Distribution / ${{ matrix.profile }}
     runs-on: ubuntu-24.04

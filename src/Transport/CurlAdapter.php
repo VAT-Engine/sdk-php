@@ -32,7 +32,8 @@ final readonly class CurlAdapter implements Adapter
         $version = curl_version();
 
         return in_array('https', $version['protocols'], true)
-            && ($version['features'] & CURL_VERSION_ASYNCHDNS) !== 0;
+            && ($version['features'] & CURL_VERSION_ASYNCHDNS) !== 0
+            && (PHP_SAPI === 'cli' || WebResolverProfile::isSupported());
     }
 
     public function send(
@@ -40,6 +41,9 @@ final readonly class CurlAdapter implements Adapter
         #[SensitiveParameter] BaseUrl $baseUrl,
         #[SensitiveParameter] Invocation $invocation,
     ): Response {
+        if (!$this->isQualified()) {
+            throw new TransportException(Failure::CurlUnavailable);
+        }
         $handle = curl_init();
         if ($handle === false) {
             throw new TransportException(Failure::Configuration);
@@ -70,15 +74,58 @@ final readonly class CurlAdapter implements Adapter
             throw new TransportException(Failure::Configuration);
         }
         try {
-            $result = @curl_exec($handle);
+            if (PHP_SAPI !== 'cli') {
+                $this->performWebTransfer($handle, $collector, $invocation);
+            } elseif (@curl_exec($handle) === false) {
+                throw $this->failure($handle, $collector, curl_errno($handle));
+            }
+        } catch (TransportException $error) {
+            throw $error;
         } catch (Throwable) {
             throw new TransportException(Failure::Network, true);
         }
-        if ($result === false) {
-            throw $this->failure($handle, $collector);
-        }
 
         return $collector->finish();
+    }
+
+    private function performWebTransfer(
+        CurlHandle $handle,
+        #[SensitiveParameter] ResponseCollector $collector,
+        #[SensitiveParameter] Invocation $invocation,
+    ): void {
+        $multi = curl_multi_init();
+        if (@curl_multi_add_handle($multi, $handle) !== CURLM_OK) {
+            throw new TransportException(Failure::Configuration);
+        }
+        try {
+            do {
+                // Native progress callbacks alone may stay idle throughout c-ares resolution.
+                if ($collector->poll() !== 0) {
+                    throw $this->failure($handle, $collector, CURLE_ABORTED_BY_CALLBACK);
+                }
+                if (@curl_multi_exec($multi, $running) !== CURLM_OK) {
+                    throw new TransportException(Failure::Network, true);
+                }
+                if ($running === 0) {
+                    break;
+                }
+                $waitMs = min(50, $invocation->remainingMs());
+                if ($waitMs > 0 && @curl_multi_select($multi, $waitMs / 1000) <= 0) {
+                    // curl_multi_wait may return immediately when libcurl has no descriptors to wait on.
+                    usleep(min(1, $invocation->remainingMs()) * 1000);
+                }
+            } while (true);
+
+            $done = @curl_multi_info_read($multi);
+            if ($done === false || $done['msg'] !== CURLMSG_DONE || $done['handle'] !== $handle) {
+                throw new TransportException(Failure::Network, true);
+            }
+            if ($done['result'] !== CURLE_OK) {
+                throw $this->failure($handle, $collector, $done['result']);
+            }
+        } finally {
+            @curl_multi_remove_handle($multi, $handle);
+        }
     }
 
     /** @return array<int, mixed> */
@@ -117,8 +164,8 @@ final readonly class CurlAdapter implements Adapter
             CURLOPT_HTTPAUTH => CURLAUTH_NONE,
             CURLOPT_HTTP_CONTENT_DECODING => false,
             CURLOPT_NOSIGNAL => true,
-            // A threaded resolver must not delay the caller while it finishes cleanup.
-            CURLOPT_QUICK_EXIT => true,
+            // The CLI budget contains deferred cleanup. The web profile requires normal cleanup.
+            CURLOPT_QUICK_EXIT => PHP_SAPI === 'cli',
             CURLOPT_NOPROGRESS => false,
             CURLOPT_HTTPHEADER => $headers,
             CURLOPT_XFERINFOFUNCTION => static fn (): int => $collector->poll(),
@@ -138,9 +185,11 @@ final readonly class CurlAdapter implements Adapter
         return $options;
     }
 
-    private function failure(CurlHandle $handle, #[SensitiveParameter] ResponseCollector $collector): TransportException
-    {
-        $error = curl_errno($handle);
+    private function failure(
+        CurlHandle $handle,
+        #[SensitiveParameter] ResponseCollector $collector,
+        int $error,
+    ): TransportException {
         $connection = in_array($error, [CURLE_COULDNT_RESOLVE_HOST, CURLE_COULDNT_CONNECT], true);
         $tls = in_array($error, [CURLE_SSL_CACERT, CURLE_SSL_CONNECT_ERROR, CURLE_SSL_CACERT_BADFILE], true);
         $requestBytes = curl_getinfo($handle, CURLINFO_REQUEST_SIZE);
