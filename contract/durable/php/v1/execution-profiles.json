@@ -55,7 +55,11 @@
       "schedule": [
         "Use one caller PDO transaction for the merchant row and intent. Inspect visibility independently before and after each of COMMIT and ROLLBACK.",
         "Force a definite enqueue statement failure after the caller has written a merchant row. Recover the savepoint and let the caller decide the transaction outcome.",
-        "Use invalid, disabled and excessive lock or statement timeouts on separate caller sessions. Enqueue through an independent outbox, withholding the relay's acknowledgement after the queue commit."
+        "Use invalid, disabled and excessive lock or statement timeouts on separate caller sessions. Enqueue through an independent outbox, withholding the relay's acknowledgement after the queue commit.",
+        "Try a caller-owned transaction with synchronous_commit off as its default, and one with a synchronous default overridden to off by SET LOCAL. Observe rejection before any enqueue writes in both trials and read back the unchanged setting.",
+        "Use a caller with an off session default and SET LOCAL synchronous_commit = local. Capture the provisional return, observe the work independently before and after the caller's qualifying COMMIT, then crash and restart PostgreSQL and confirm that the merchant row and intent recover together. In a separate trial roll back.",
+        "Roll back a caller savepoint that established the qualifying override before admission and check the effective setting again. In another trial downgrade after the provisional return and before COMMIT. Observe the SDK's provisional result, the unsupported caller change, and reconciliation after the change becomes known. Do not rely on a probabilistic crash loss.",
+        "Lose confirmation of rollback to or release of the SDK savepoint. Require outer rollback and discard of the handle. If the outer outcome is uncertain, serialize on the primary and reconcile the same admission identity before confirming any result."
       ],
       "observe": {
         "visibleJobsBeforeCallerCommit": 0,
@@ -65,7 +69,16 @@
         "invalidTimeoutAdmissions": 0,
         "callerSettingsPreserved": true,
         "relayRecoversOneMatchingJob": true,
-        "enqueuePosts": 0
+        "enqueuePosts": 0,
+        "asyncCallerDefaultAdmissions": 0,
+        "asyncCallerLocalOverrideAdmissions": 0,
+        "removedQualifyingOverrideAdmissions": 0,
+        "callerResultProvisionalBeforeCommit": true,
+        "callerDurabilitySettingsPreserved": true,
+        "qualifiedCallerCommitRecoversBothRows": true,
+        "confirmedDurableResultsAfterKnownCallerDowngrade": 0,
+        "uncertainSavepointRequiresOuterRollback": true,
+        "successWithUnverifiedOuterOutcome": false
       }
     },
     {
@@ -74,14 +87,22 @@
       "scenarios": ["offline-persist-restart", "lost-local-acknowledgement"],
       "schedule": [
         "Withhold the COMMIT result from the caller after authoritative success. Restart the caller and repeat the original intent using a fresh PDO handle.",
-        "In a separate trial, roll back and withhold the outcome. Repeat the same admission without inventing a job ID."
+        "In a separate trial, roll back and withhold the outcome. Repeat the same admission without inventing a job ID.",
+        "Run an adapter-owned enqueue on a qualified primary with synchronous_commit off as the connection default. Instrument the actual transaction connection to observe its effective local setting before its authoritative write and COMMIT. Confirm the session default after commit and crash-restart the primary to verify the acknowledged job.",
+        "In separate disposable trials target an in-recovery or read-only endpoint, use a mismatched primary identity, turn off effective fsync, and present an unlogged authoritative relation. Observe fail-closed admission and no authoritative writes.",
+        "Withhold confirmation of adapter rollback. Do not classify it as a definite rollback. Reconcile from a fresh primary handle without trusting the failed one."
       ],
       "observe": {
         "uncertainConnectionReused": false,
         "committedRepeatReturnsSameJob": true,
         "rolledBackRepeatCreatesOneJob": true,
         "duplicateJobs": 0,
-        "enqueuePosts": 0
+        "enqueuePosts": 0,
+        "ownedTransactionEffectiveLocalCommit": true,
+        "ownedTransactionSessionDefaultPreserved": true,
+        "acknowledgedJobRecoversAfterCrashRestart": true,
+        "unqualifiedStoreAuthoritativeWrites": 0,
+        "uncertainRollbackReportedDefinite": false
       }
     },
     {
@@ -91,7 +112,9 @@
       "schedule": [
         "Fill the configured shared active lease slots using independent processes. Pause renewal after its update and before COMMIT, advance past the old expiry, and concurrently claim an independent family.",
         "At a renewal checkpoint admit a protected request with sufficient remaining lease. Stall the HTTPS peer and measure the original invocation deadline and verified lease margin.",
-        "In separate trials suspend the process past lease expiry before handoff and after handoff. Allow a fresh worker to reclaim local ownership, then resume the old worker."
+        "On a continuously running host, SIGSTOP the process in separate trials before permit consumption, after consumption but before transport entry, and after transport handoff. Advance beyond the original deadline and then lease expiry. Let a fresh worker acquire ownership before resuming the old process.",
+        "Stall the PDO exchange before permit or reconciliation acknowledgement. Separately stall the native transport before initiating I/O and after the peer receives the request. Exercise original deadline exhaustion and late completion without a new invocation budget.",
+        "Inject a supervisor clock-discontinuity event with workers fenced from outbound dispatch. Terminate old workers without resuming their invocations, reconcile unresolved state and verify that qualified restart uses a fresh fence. This verifies the supervised procedure, not real host suspend/resume support."
       ],
       "observe": {
         "sharedActiveLeaseLimitExceeded": false,
@@ -99,7 +122,14 @@
         "invocationDeadlineReset": false,
         "postsFromExpiredUnspentPermits": 0,
         "writesFromStaleCompletion": 0,
-        "independentFamilyProgresses": true
+        "independentFamilyProgresses": true,
+        "postsFromExpiredConsumedPermitBeforeIo": 0,
+        "secondHandoffFromSpentPermit": 0,
+        "interruptedSendWithoutNoDispatchProofIsAmbiguous": true,
+        "stalledPdoAuthorizesAfterDeadline": false,
+        "staleCompletionsReleasingDependencies": 0,
+        "preEventInvocationsResumed": 0,
+        "restartRequiresFencingAndReconciliation": true
       }
     },
     {
@@ -112,7 +142,10 @@
       ],
       "schedule": [
         "Withhold COMMIT acknowledgement after a real permit commit and, in a separate trial, after rollback. Reconcile under primary locks on a fresh connection using the original attempt identity.",
-        "In separate trials prevent authoritative lock acquisition and attempt to consume the old invocation's permit from another process."
+        "In separate trials prevent authoritative lock acquisition and attempt to consume the old invocation's permit from another process.",
+        "Start authoritative transactions from an asynchronous connection default. Instrument the actual transaction connections to verify the effective local flush setting for claim and renewal, beginDispatch and validated receipt persistence. Crash-restart the primary after separate acknowledged permit and receipt commits and inspect retained state and dependency gating independently.",
+        "Delay database replies before and after the under-lock wall-clock sample. In separate trials acknowledge a real synchronous COMMIT while time remains and after the projected deadline. Include a lost acknowledgement with reconciliation that finishes after the original bound.",
+        "Compare the measured monotonic remainder to the earlier authoritative bound and the original invocation deadline. Renew or re-read state without extending either bound. Verify that an exhausted but committed permit remains charged and cannot be consumed."
       ],
       "observe": {
         "committedAckLostPermitCount": 1,
@@ -120,7 +153,16 @@
         "confirmedRollbackChargesBeforeReissue": 0,
         "reissuedSameAttemptPermitCount": 1,
         "unverifiablePermitPosts": 0,
-        "priorInvocationPermitPosts": 0
+        "priorInvocationPermitPosts": 0,
+        "workerAuthoritativeCommitsWaitForLocalFlush": true,
+        "acknowledgedPermitAndReceiptRecoverAfterCrashRestart": true,
+        "projectionChargesRoundTripAndCommitAcknowledgement": true,
+        "timelyDelayedAcknowledgementPosts": 1,
+        "expiredAcknowledgementPosts": 0,
+        "expiredReconciliationPosts": 0,
+        "expiredCommittedPermitRemainsCharged": true,
+        "renewalExtendsIssuedDeadline": false,
+        "transportUsesOriginalRemainingBudget": true
       }
     },
     {
