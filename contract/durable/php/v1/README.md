@@ -1,0 +1,9 @@
+# PHP durable v1 execution profile
+
+[Execution profiles](execution-profiles.json) add PHP-specific validation to the unchanged [neutral v1 corpus](../../v1/README.md). Each profile identifies its first milestone, ordered setup or fault checkpoints, and required observations. Every neutral scenario maps to at least one profile. The neutral runner's stated assertions remain mandatory. A mapping adds coverage for PHP driver, process and distribution behavior.
+
+Use the neutral fixture clock and test-specific budgets for deterministic scheduler tests. Use the actual documented configurable defaults in the separate wall-clock deadline, lease and recovery qualifications. Run storage scenarios on disposable application-owned PostgreSQL 18 with independent connections and barriers at the stated transaction boundaries. Observe business effects and request counts separately from the worker. Use controlled synthetic HTTPS responses for worker cases. For the lease suspension test distinguish a consumed in-flight request from an unspent permit that must yield zero dispatches.
+
+For the numeric boundary, the adapter round-trip includes the signed storage limits `-9223372036854775808` and `9223372036854775807`, and the distinguishable values `9007199254740992` and `9007199254740993`. Admission retains the signed range and field-specific CORE constraints, including positive supply revisions. An equality assertion compares exact bytes and SHA-256 where the neutral fixture defines them.
+
+`contract/tools/test_php_durable_profile.py` checks profile shape, exact neutral bundle identity and complete linked scenario coverage offline. PHP-08 verifies the data and documents expected observations. The adapter, worker, upgrades and pilot still require the corresponding runtime tests. This profile contains no live hosts, credentials or authorization for hosted dispatch.

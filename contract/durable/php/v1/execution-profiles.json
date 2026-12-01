@@ -1,0 +1,211 @@
+{
+  "profileVersion": 1,
+  "upstreamSource": "2e7765abd7c7acc9a70d558ba9fc7eeb2796d943",
+  "neutralCasesSha256": "b81dd12f1044f231c0829f21dd4284a82b37375e5cede0a794e44b46c27ff4b9",
+  "neutralSchemaSha256": "f5eaf4e2dc80bf93d96bcae1bdfdf5e03cdebc1a5465d937cafdc9fccc6cdcff",
+  "profiles": [
+    {
+      "id": "pdo-exact-intent-and-bytea",
+      "milestone": "PHP-09",
+      "scenarios": ["same-revision-conflict", "profile-change-at-first-send", "profile-facts-missing"],
+      "schedule": [
+        "Apply all reference cases to the wire intake before validation and admission. Check malformed UTF-8 before any PDO write.",
+        "Compare intent digest preimages with the neutral vectors. Round-trip canonical bodies as bounded bytea and bigint identifiers via exact decimal projections on each supported PHP version.",
+        "Use omitted and Go-whitespace country facts in separate jobs. Change the simulated Source Profile before the first turn. Admit explicit valid historical facts without substitution."
+      ],
+      "observe": {
+        "goldenIntentDigestsMatch": true,
+        "roundTripBodyLengthAndSha256Match": true,
+        "exactSignedInt64MinMaxRoundTrip": true,
+        "aboveSafeIntegerValuesDistinct": true,
+        "invalidInputAdmissions": 0,
+        "effectivelyMissingFactPosts": 0,
+        "explicitFactsPreserved": true
+      }
+    },
+    {
+      "id": "pdo-series-arbitration",
+      "milestone": "PHP-09",
+      "scenarios": [
+        "concurrent-enqueue-coalesces",
+        "racing-different-intents",
+        "correction-series-higher-revision-conflicts",
+        "correction-series-competing-family-guards",
+        "different-tenant-identity",
+        "storage-full-and-duplicate"
+      ],
+      "schedule": [
+        "Contend on unique insertion with independent PHP processes and hold the winning transaction at a barrier. Release it and observe the committed winner from a new statement.",
+        "Race two correction intents with distinct valid sale anchors before any family guard. Attempt a changed anchor again on a higher revision.",
+        "Repeat a committed admission when capacity is full. Run parallel admission in an unrelated binding."
+      ],
+      "observe": {
+        "repeatJobMatchesWinner": true,
+        "conflictingAdmissions": 0,
+        "conflictingFamilyGuardTouches": 0,
+        "duplicateAtCapacityRecovers": true,
+        "unrelatedBindingProgresses": true,
+        "enqueuePosts": 0
+      }
+    },
+    {
+      "id": "pdo-caller-transaction-and-outbox",
+      "milestone": "PHP-09",
+      "scenarios": ["outbox-atomic-rollback", "separate-outbox-relay-recovery", "storage-unavailable"],
+      "schedule": [
+        "Use one caller PDO transaction for the merchant row and intent. Inspect visibility independently before and after each of COMMIT and ROLLBACK.",
+        "Force a definite enqueue statement failure after the caller has written a merchant row. Recover the savepoint and let the caller decide the transaction outcome.",
+        "Use invalid, disabled and excessive lock or statement timeouts on separate caller sessions. Enqueue through an independent outbox, withholding the relay's acknowledgement after the queue commit."
+      ],
+      "observe": {
+        "visibleJobsBeforeCallerCommit": 0,
+        "jobsAfterCallerRollback": 0,
+        "merchantRowsAfterCallerRollback": 0,
+        "priorCallerWorkSurvivesDefiniteEnqueueFailure": true,
+        "invalidTimeoutAdmissions": 0,
+        "callerSettingsPreserved": true,
+        "relayRecoversOneMatchingJob": true,
+        "enqueuePosts": 0
+      }
+    },
+    {
+      "id": "pdo-local-commit-acknowledgement",
+      "milestone": "PHP-09",
+      "scenarios": ["offline-persist-restart", "lost-local-acknowledgement"],
+      "schedule": [
+        "Withhold the COMMIT result from the caller after authoritative success. Restart the caller and repeat the original intent using a fresh PDO handle.",
+        "In a separate trial, roll back and withhold the outcome. Repeat the same admission without inventing a job ID."
+      ],
+      "observe": {
+        "uncertainConnectionReused": false,
+        "committedRepeatReturnsSameJob": true,
+        "rolledBackRepeatCreatesOneJob": true,
+        "duplicateJobs": 0,
+        "enqueuePosts": 0
+      }
+    },
+    {
+      "id": "cli-shared-slots-and-lease-fence",
+      "milestone": "PHP-10",
+      "scenarios": ["fenced-concurrent-worker", "ordered-revisions-independent-progress", "dispatch-permit-expired-in-current-lease"],
+      "schedule": [
+        "Fill the configured shared active lease slots using independent processes. Pause renewal after its update and before COMMIT, advance past the old expiry, and concurrently claim an independent family.",
+        "At a renewal checkpoint admit a protected request with sufficient remaining lease. Stall the HTTPS peer and measure the original invocation deadline and verified lease margin.",
+        "In separate trials suspend the process past lease expiry before handoff and after handoff. Allow a fresh worker to reclaim local ownership, then resume the old worker."
+      ],
+      "observe": {
+        "sharedActiveLeaseLimitExceeded": false,
+        "qualificationDeadlocks": 0,
+        "invocationDeadlineReset": false,
+        "postsFromExpiredUnspentPermits": 0,
+        "writesFromStaleCompletion": 0,
+        "independentFamilyProgresses": true
+      }
+    },
+    {
+      "id": "pdo-dispatch-permit-acknowledgement",
+      "milestone": "PHP-10",
+      "scenarios": [
+        "dispatch-permit-committed-ack-lost",
+        "dispatch-permit-rolled-back-ack-lost",
+        "dispatch-permit-primary-unverifiable"
+      ],
+      "schedule": [
+        "Withhold COMMIT acknowledgement after a real permit commit and, in a separate trial, after rollback. Reconcile under primary locks on a fresh connection using the original attempt identity.",
+        "In separate trials prevent authoritative lock acquisition and attempt to consume the old invocation's permit from another process."
+      ],
+      "observe": {
+        "committedAckLostPermitCount": 1,
+        "committedAckLostPosts": 1,
+        "confirmedRollbackChargesBeforeReissue": 0,
+        "reissuedSameAttemptPermitCount": 1,
+        "unverifiablePermitPosts": 0,
+        "priorInvocationPermitPosts": 0
+      }
+    },
+    {
+      "id": "cli-context-retry-and-receipt",
+      "milestone": "PHP-10",
+      "scenarios": [
+        "wrong-context-and-scope",
+        "server-context-rejects",
+        "retry-after-horizon",
+        "unknown-replay-horizon",
+        "expired-replay-horizon",
+        "failed-sale-keeps-refund-blocked"
+      ],
+      "schedule": [
+        "Use a controlled HTTPS peer and independent request counts to exercise wrong context, scope, same-context rotation and server denial. Keep mutation attempts single-dispatch.",
+        "Exercise 307, 421, 405, 501 and contradictory server assertions after uncertainty with a synthetic continuation policy, and repeat without that policy.",
+        "Substitute a valid receipt UUID or accepted attempt/request identity in separate retained proof trials. Attempt repeat admission, receipt read and freeze of an anchored refund."
+      ],
+      "observe": {
+        "failedClientPreflightPosts": 0,
+        "serverAssertionBusinessEffects": 0,
+        "serverAssertionJobsAndItems": 0,
+        "blockedContinuationAdditionalPosts": 0,
+        "chargedPermitsAndPriorUncertaintyPreserved": true,
+        "retryAfterRespectedWithinOriginalHorizon": true,
+        "unverifiableReceiptDependentPosts": 0
+      }
+    },
+    {
+      "id": "packed-php-upgrade-and-frozen-replay",
+      "milestone": "PHP-11",
+      "scenarios": ["remote-ack-loss-upgrade-refund", "interrupted-schema-migration"],
+      "schedule": [
+        "Admit and send a sale using an installed older package. The controlled peer persists the sale and its receipt but withholds the response from the worker.",
+        "Install the upgrade with a changed serializer. Separately fault the migration before commit and verify the prior readable layout with claims paused.",
+        "Use the bounded synthetic continuation policy to replay the old frozen request, recover its exact duplicate receipt and send the dependent refund."
+      ],
+      "observe": {
+        "automaticReplayWithoutPolicyPosts": 0,
+        "sealedBodyAndSemanticHeadersByteIdentical": true,
+        "duplicateReceiptUuidMatchesOriginal": true,
+        "refundUsesOriginalSaleUuid": true,
+        "qualifiedPositivePosts": 3,
+        "qualifiedEconomicEffects": 2,
+        "interruptedMigrationDispatches": 0
+      }
+    },
+    {
+      "id": "pdo-retention-quarantine-and-restore",
+      "milestone": "PHP-11",
+      "scenarios": [
+        "receipt-retention-for-dependency",
+        "unsupported-record",
+        "corrupt-frozen-body",
+        "stale-generation-after-restore",
+        "compaction-preserves-admission-and-receipt"
+      ],
+      "schedule": [
+        "Retain the original receipt and high-water mark after verified compaction. Corrupt a retained series lookup key or sale fact in separate trials.",
+        "Detect corruption and quarantine using the admission guard. Race repeat admission against the committed hold. Restart and verify the hold and original evidence.",
+        "Restore a backup from before a committed remote effect with workers fenced. Reconcile the independent effect and reject old-generation completion before reopening claims."
+      ],
+      "observe": {
+        "repeatEnqueueCompetingJobsAfterHold": 0,
+        "quarantinedPosts": 0,
+        "unverifiableDependencyPosts": 0,
+        "identityAndReceiptPurgeCount": 0,
+        "unrelatedBindingProgresses": true,
+        "staleGenerationWrites": 0,
+        "restoreReopenRequiresReconciliation": true
+      }
+    },
+    {
+      "id": "php-js-wire-compatibility-boundary",
+      "milestone": "PHP-12",
+      "scenarios": ["remote-ack-loss-upgrade-refund"],
+      "schedule": [
+        "Compare the independent packed PHP consumer's neutral intent and frozen pairs against the qualified v1 bytes and receipt fields.",
+        "Check the Direct installation in isolation and the opt-in PostgreSQL adapter in its own application schema. Keep JavaScript workers disconnected from that schema."
+      ],
+      "observe": {
+        "neutralWirePairsMatch": true,
+        "directStorageDependencies": 0,
+        "mixedRuntimeStorageSupportClaimed": false
+      }
+    }
+  ]
+}
