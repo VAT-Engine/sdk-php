@@ -12,6 +12,7 @@ use VatEngine\Sdk\Transport\Transport;
 use VatEngine\Sdk\Transport\TransportException;
 use VatEngine\Sdk\Wire\WireCodec;
 use VatEngine\Sdk\Wire\WireException;
+use VatEngine\Sdk\VatClient;
 
 require __DIR__ . '/vendor/autoload.php';
 
@@ -62,5 +63,9 @@ $adapter = new class implements Adapter {
 $result = (new Transport(adapter: $adapter))->send(new Request('GET', '/health'));
 if ($result->status !== 200 || $result->body() !== "{ \"status\": \"ok\" }\n") {
     throw new RuntimeException('Packed transport did not preserve the synthetic response.');
+}
+$health = (new VatClient(transport: new Transport(adapter: $adapter)))->system()->health();
+if ($health->status !== 200 || $health->data->getStatus() !== 'ok' || !$health->data->has('status')) {
+    throw new RuntimeException('The installed public facade did not return the typed CORE result.');
 }
 printf("Packed consumer passed on PHP %s\n", PHP_VERSION);

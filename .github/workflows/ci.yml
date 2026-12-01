@@ -25,6 +25,7 @@ jobs:
           python -B contract/tools/contract.py verify
           python -B -m unittest discover -s contract/tools -v
           python -B scripts/generate.py --check
+          python -B scripts/generate-core.py --check
 
   php:
     name: PHP ${{ matrix.php }}

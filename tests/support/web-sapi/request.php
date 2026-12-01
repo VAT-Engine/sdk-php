@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use VatEngine\Sdk\Client\Client;
 use VatEngine\Sdk\Client\ClientException;
 use VatEngine\Sdk\Client\Environment;
 use VatEngine\Sdk\Client\ResilienceOptions;
@@ -16,6 +15,7 @@ use VatEngine\Sdk\Transport\Request;
 use VatEngine\Sdk\Transport\Response;
 use VatEngine\Sdk\Transport\Transport;
 use VatEngine\Sdk\Transport\TransportException;
+use VatEngine\Sdk\VatClient;
 
 require __DIR__ . '/vendor/autoload.php';
 
@@ -54,7 +54,6 @@ $mutation = in_array(
     ['strict-dns', 'mismatch', 'strict', 'retry', 'lost-single', 'late', 'assertion', 'redirect'],
     true,
 );
-$operation = $mutation ? 'POST /v1/supplies' : 'GET /health';
 $attempts = in_array($mode, ['retry', 'late', 'dns-retry'], true) ? 2 : 1;
 $connectMs = match ($mode) {
     'connect', 'dns-retry', 'strict-dns' => 200,
@@ -85,7 +84,7 @@ try {
                 throw new LogicException('An injected transport was invoked.');
             }
         };
-        new Client(new Transport($destination, $adapter));
+        new VatClient(transport: new Transport($destination, $adapter));
     } else {
         $adapter = new CurlAdapter($mode === 'untrusted' ? null : __DIR__ . '/peer.pem');
         $transport = new Transport(
@@ -93,25 +92,19 @@ try {
             $adapter,
             new Options(connectTimeoutMs: $connectMs, timeoutMs: 42_000),
         );
-        $callerBody = $body;
-        $client = new Client(
-            $transport,
+        $callerBody = json_decode($body, flags: JSON_THROW_ON_ERROR);
+        $client = new VatClient(
             $key,
+            $transport,
             $mutation ? new TrustedBinding($destination, $context, Environment::Operational) : null,
             new ResilienceOptions(timeoutMs: $deadlineMs, maxAttempts: $attempts, baseDelayMs: 1, maxDelayMs: 1),
-            static function (array $event) use (&$client, &$events, &$callerBody): void {
+            static function (array $event) use (&$client, &$events, $callerBody): void {
                 $events[] = $event;
                 if ($event['phase'] === 'attempt' && $event['attempt'] === 2) {
                     $client->rotateApiKey('synthetic-replacement');
-                    $callerBody = '{}';
+                    $callerBody->event->external_order_id = 'changed-after-dispatch';
                 }
             },
-        );
-        $request = new Request(
-            $mutation ? 'POST' : 'GET',
-            $mutation ? '/v1/supplies' : '/health',
-            $mutation ? ['Content-Type' => 'application/json'] : [],
-            $mutation ? $callerBody : null,
         );
         $cancel = $mode === 'cancel'
             ? static function () use ($start, &$active, $snapshot): bool {
@@ -123,7 +116,9 @@ try {
                 return true;
             }
             : null;
-        $result = $client->request($operation, $request, $cancel)->status;
+        $result = $mutation
+            ? $client->supplies()->commit($callerBody, $cancel)->status
+            : $client->system()->health($cancel)->status;
     }
 } catch (ClientException | TransportException $error) {
     $result = $error instanceof ClientException ? $error->kind : $error->failure->value;
@@ -136,6 +131,7 @@ try {
 $elapsed = (hrtime(true) - $start) / 1e6;
 $modules = PHP_SAPI === 'apache2handler' ? apache_get_modules() : [];
 $curl = curl_version();
+$facadePath = (string) (new ReflectionClass(VatClient::class))->getFileName();
 header('Content-Type: application/json');
 echo json_encode([
     'mode' => $mode, 'result' => $result, 'elapsedMs' => round($elapsed, 1),
@@ -144,7 +140,7 @@ echo json_encode([
     'asyncDns' => ($curl['features'] & CURL_VERSION_ASYNCHDNS) !== 0,
     'apachePrefork' => in_array('prefork', $modules, true),
     'serverCode' => $serverCode,
-    'installed' => str_starts_with((string) (new ReflectionClass(Client::class))->getFileName(), __DIR__ . '/vendor/'),
+    'installed' => str_starts_with($facadePath, __DIR__ . '/vendor/'),
     'redacted' => $redacted, 'events' => array_column($events, 'phase'),
     'before' => $before, 'after' => $snapshot(), 'active' => $active,
 ], JSON_THROW_ON_ERROR);

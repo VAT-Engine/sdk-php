@@ -33,11 +33,11 @@ final class JsonDocument
         return $value;
     }
 
-    public function encode(mixed $value): string
+    public function encode(mixed $value, bool $associativeObjects = false): string
     {
         $this->output = '';
         try {
-            $this->write($value, 1);
+            $this->write($value, 1, $associativeObjects);
         } catch (JsonException) {
             throw new WireException('Invalid JSON value.');
         }
@@ -101,7 +101,7 @@ final class JsonDocument
         ++$this->offset;
     }
 
-    private function write(mixed $value, int $depth): void
+    private function write(mixed $value, int $depth, bool $associativeObjects): void
     {
         if ($value === null || is_scalar($value)) {
             $this->writeScalar($value);
@@ -110,7 +110,8 @@ final class JsonDocument
         if ($depth > $this->maxDepth) {
             throw new WireException('JSON depth limit exceeded.');
         }
-        $object = is_object($value) && get_class($value) === stdClass::class;
+        $object = (is_object($value) && get_class($value) === stdClass::class)
+            || ($associativeObjects && is_array($value) && !array_is_list($value));
         if (!$object && (!is_array($value) || !array_is_list($value))) {
             throw new WireException('Expected stdClass for a JSON object or a list for a JSON array.');
         }
@@ -122,7 +123,7 @@ final class JsonDocument
                 $this->writeScalar((string) $key);
                 $this->append(':');
             }
-            $this->write($child, $depth + 1);
+            $this->write($child, $depth + 1, $associativeObjects);
             $separator = ',';
         }
         $this->append($object ? '}' : ']');

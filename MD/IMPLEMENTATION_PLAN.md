@@ -2,7 +2,7 @@
 
 ## Status and source
 
-PHP-00 through PHP-04 are accepted. PHP-04W is open for independent qualification review. PHP-05 through PHP-12 are planned. Gate A covers the Direct client and Gate B covers optional durable delivery. Each gate has separate acceptance and release decisions.
+PHP-00 through PHP-04W are accepted within their reviewed scopes. PHP-05 is ready for independent review. PHP-06 through PHP-12 are planned. Gate A covers the Direct client and Gate B covers optional durable delivery. Each gate has separate acceptance and release decisions.
 
 The public CORE baseline is API 1.0.0, 55 operations on 51 paths and 14 logical SDK modules. The published OpenAPI was checked on 30 November 2026 against SHA-256 `d77c47d69b3bc81b1e169265e12b0d3304e8cef40865b2f0f90432242326e127`. Use the neutral bundle, policy, fixture bytes and standalone verification tooling from the accepted JavaScript source at `2e7765abd7c7acc9a70d558ba9fc7eeb2796d943`. Its durable v1 compatibility identity `55486627750498566b07bfb09941ffaea5772fe06657879ce6793c86f8d0502e` is separate. PHP verifies and accepts its own packages and hosted behavior. [Published OpenAPI](https://vat-engine.app/openapi.yaml) · [Approved bundle](https://github.com/VAT-Engine/sdk-js/tree/2e7765abd7c7acc9a70d558ba9fc7eeb2796d943/contract) · [JS plan and evidence](https://github.com/VAT-Engine/sdk-js/blob/2e7765abd7c7acc9a70d558ba9fc7eeb2796d943/MD/IMPLEMENTATION_PLAN.md)
 
@@ -76,11 +76,15 @@ Depends on PHP-04 and is mandatory before PHP-05 and Gate A. Qualify an installe
 
 **Exit.** Independent review confirms that real installed workers recover from DNS stalls and cancellation with bounded resources, retain TLS and strict-context invariants and follow the original retry and mutation replay rules. Record the exact build and supported host configuration.
 
+**Acceptance on 1 December 2026.** The owner accepted PR #6 at `e147cbbaf2c1f5d11da7f5d9e7cb166b4b22b3eb` for the exact stock Alpine x86-64 FPM and Apache prefork profile. Main revision `b062bf265ee968d6f1abe5e576fffeb7363af715` preserves tree `2216b5fb7cf00ec7920310752c272254110edd9a`. All 12 merged-main checks passed. Independent review covered 120 installed requests across four reused worker processes. [PHP-04W PR](https://github.com/VAT-Engine/sdk-php/pull/6) · [Merged-main CI](https://github.com/VAT-Engine/sdk-php/actions/runs/46644877516)
+
 ### PHP-05 · Complete CORE modules
 
 Depends on accepted PHP-04W and reviewed ergonomics. Implement all 55 explicit typed methods in 14 modules, exact paths, headers, token formats, authentication and semantics, including backend-compatible supply reference normalization and byte validation. Distinguish informational, persisted, committed and filing states. Reuse shared session and transport mechanisms and leave VAT and filing decisions with the API.
 
 **Exit.** matrix exercises each method's declared request shape, status/media and relevant errors. Shared numeric, scope and reference fixtures pass. Independent operation parity and API review covers no missing operations, generated artifacts and package exports.
+
+**Candidate evidence.** The generated facade maps 55 operation identities, including 13 without operation IDs, to 14 modules. The executable matrix covers all 61 declared success status/media combinations and a representative structured failure per operation. Focused tests cover exact int64 record-to-download, reference normalization, strict context, replay and failed decoding after a potentially committed write. Installed FPM and Apache exercise the public health and committed supply methods. [CORE method inventory](CORE_API.md) · [Public API design](ARCHITECTURE.md#php-05-public-core-modules)
 
 ### PHP-06 · Pagination, exports and developer experience
 
@@ -93,6 +97,8 @@ Depends on PHP-05. Add lazy, typed iterator support for all cursor operations. B
 Depends on PHP-06, accepted PHP-04W, the exact approved public CORE contract and authorized isolated hosted evidence. Qualify a reproducible Composer archive with availability/recovery, concurrency, retries, financial precision and disclosure review. Exercise strict-client zero dispatch and server assertion zero business persistence independently with read-only observation, positive CORE controls and credential rotation. Keep hosted logs private and verify exact SDK/backend/contract and archive identities.
 
 Resolve the Shared SDK Standard's error detail requirement before acceptance. Review a bounded, explicit accessor that preserves default redaction, or obtain approval for a documented exception. PHP-04's bounded server code remains available. Raw error bodies must remain outside diagnostic and exception serialization surfaces.
+
+Review the lifecycle for security-patched web runtime profiles before acceptance. Record reproducible inputs, binary identities, host configuration and installed regressions for updates. Distinguish an unsupported web profile from missing ext-curl, retain fail-closed checks, and keep upgrade guidance compatible with timely native security patching.
 
 **Exit.** all mandatory matrix cells and owner-authorized hosted acceptance pass. Independent application verification and owner acceptance tie to exact artifact digests. Publication has its own authorization.
 

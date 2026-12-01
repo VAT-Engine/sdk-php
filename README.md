@@ -1,8 +1,18 @@
 # VAT Engine SDK for PHP
 
-The PHP SDK is planned for server-side applications using the VAT Engine [public CORE API](https://vat-engine.app/docs/). The Direct client will cover the approved CORE operations. Optional Durable Delivery has its own acceptance and release.
+The PHP SDK is for server-side applications using the VAT Engine public CORE API. The Direct client has 55 explicit methods across 14 modules. Optional Durable Delivery has its own acceptance and release. [CORE docs](https://vat-engine.app/docs/)
 
-PHP-00 through PHP-04 established the package, shared transport, strict context protection and resilience for the supervised Linux CLI profile. PHP-04W tests an in-process PHP-FPM and Apache profile using stock Alpine packages. Installation instructions will accompany qualified Composer packages.
+PHP-04W qualified an exact stock Alpine PHP-FPM and Apache prefork profile alongside the existing supervised Linux CLI profile. PHP-05 adds the typed facade and is awaiting independent acceptance. Installation instructions will accompany qualified Composer packages.
+
+```php
+use VatEngine\Sdk\VatClient;
+
+$client = new VatClient();
+$health = $client->system()->health();
+echo $health->data->getStatus();
+```
+
+For authenticated methods, supply an API key to `VatClient`. To enable strict context, supply a separately verified `TrustedBinding` for the selected deployment. Each method returns `ApiResponse<T>` with its typed result in `data`. [Public CORE method reference](https://github.com/VAT-Engine/sdk-php/blob/main/MD/CORE_API.md)
 
 - [PHP-00 through PHP-12 implementation plan](https://github.com/VAT-Engine/sdk-php/blob/main/MD/IMPLEMENTATION_PLAN.md)
 - [Architecture and compatibility decisions](https://github.com/VAT-Engine/sdk-php/blob/main/MD/ARCHITECTURE.md)
