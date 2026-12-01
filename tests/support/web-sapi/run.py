@@ -208,7 +208,7 @@ class Peers:
         return server
 
 
-def start_pool(root, consumer, apache):
+def start_pool(root, consumer, apache, missing_curl=False):
     with socket.socket() as reservation:
         reservation.bind(("127.0.0.1", 0))
         port = reservation.getsockname()[1]
@@ -256,7 +256,10 @@ pm.max_requests = 0
 request_terminate_timeout = 45s
 php_admin_flag[zend.exception_ignore_args] = off
 """)
-        command = [shutil.which("php-fpm85") or "php-fpm", "-F", "-y", str(conf)]
+        command = [shutil.which("php-fpm85") or "php-fpm"]
+        if missing_curl:
+            command.append("-n")
+        command.extend(["-F", "-y", str(conf)])
     return subprocess.Popen(command), port
 
 
@@ -291,15 +294,19 @@ def web_request(consumer, port, apache, mode):
 
 def qualify(consumer, port, profile, peer, body):
     apache = profile == "apache"
-    if profile in ("mismatched", "threaded"):
+    if profile in ("mismatched", "threaded", "missing-curl"):
         row = web_request(consumer, port, apache, "health")
         print(json.dumps({profile: row}), flush=True)
-        assert row["result"] == "unsupported_web_profile" and row["asyncDns"] and row["installed"], row
+        missing = profile == "missing-curl"
+        expected = "curl_unavailable" if missing else "unsupported_web_profile"
+        assert row["result"] == expected and row["installed"] and row["asyncDns"] != missing, row
         assert row["sapi"] == "fpm-fcgi" and row["redacted"] and not row["events"], row
         if profile == "mismatched":
             assert row["libcurl"] == "8.23.0" and row["ares"] == "1.34.9", row
         else:
             assert not row["ares"], row
+            if missing:
+                assert row["libcurl"] is None, row
         assert not peer.dns_seen and not peer.http_seen
         return
     rows = []
@@ -404,7 +411,7 @@ def qualify(consumer, port, profile, peer, body):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("profile", choices=["fpm", "apache", "mismatched", "threaded"])
+    parser.add_argument("profile", choices=["fpm", "apache", "mismatched", "threaded", "missing-curl"])
     parser.add_argument("--archive", type=Path, help="Install an exact candidate ZIP from a read-only mount.")
     args = parser.parse_args()
     if not Path("/.dockerenv").exists() or {device.name for device in Path("/sys/class/net").iterdir()} != {"lo"}:
@@ -419,7 +426,7 @@ def main():
                 libcurl.write(b"synthetic mismatched build")
         peer = Peers(root, consumer, fixture)
         apache = args.profile == "apache"
-        master, port = start_pool(root, consumer, apache)
+        master, port = start_pool(root, consumer, apache, missing_curl=args.profile == "missing-curl")
         try:
             wait_pool(master, port)
             qualify(consumer, port, args.profile, peer, body)

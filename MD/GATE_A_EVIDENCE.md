@@ -28,7 +28,7 @@ python3 -B scripts/build_candidate.py --revision HEAD --output dist/gate-a
 (cd dist/gate-a && sha256sum --check SHA256SUMS)
 ```
 
-The builder uses two clean Git tree exports, UTC and pinned file timestamps. It verifies all paths and payloads, compares both Composer ZIPs, then installs one exact archive in a standalone app with Packagist, Composer scripts and plugins disabled. Record the builder OS and tooling when reproducing across machines. The local package version label is `0.1.0-RC1`. Source commit, tree, package digest, file count and tool versions are recorded in `candidate.json`. Preserve the manifest and ZIP together. [Composer archive command](https://getcomposer.org/doc/03-cli.md#archive)
+The builder extracts the same tracked Git tree into two clean directories and uses UTC and Git commit timestamps. It verifies all paths and payloads, compares both Composer ZIPs, then installs one exact archive in a standalone app with Packagist, Composer scripts and plugins disabled. Record the builder OS and tooling when reproducing across machines. The local package version label is `0.1.0-RC1`. Source commit, tree, package digest, file count and tool versions are recorded in `candidate.json`. Preserve the manifest and ZIP together. [Composer archive command](https://getcomposer.org/doc/03-cli.md#archive)
 
 For an independent review, check the candidate manifest and archive digest before installation. Use a fresh project with a single local Composer `package` repository and `vat-engine/sdk:0.1.0-RC1`, using the archive's package manifest requirements and autoload rules. Verify the locked reference, no runtime dependency packages, PHP platform requirements, API usability and typed DTOs. Run the synthetic [consumer smoke](../tests/consumer/smoke.php), [HTTPS test](../tests/consumer/reference-https.php) and [outage test](../tests/consumer/outage.php) from that project. Verify precision above the JavaScript safe integer range, null/false presence, authentication, cancellation, failure redaction, locked export integrity and unchanged archive bytes after testing.
 
@@ -42,5 +42,16 @@ Execute after the owner separately approves the exact backend deployment, time w
 4. **Server zero-persistence controls.** Send the separately authorized negative requests that intentionally reach CORE with mismatched or malformed assertions, insufficient scope or sandbox filing restrictions. Verify exact expected HTTP status and `error` field, bounded sanitized request correlation and timestamps. Compare fresh scoped baseline, immediate and settled snapshots for business ledgers and economic processing jobs/items with the read-only observer. Reconcile any housekeeping changes using independent control observations and retain the original snapshots. Zero dispatched requests and zero persisted effects are separate claims.
 5. **Positive CORE writes and safe replay.** Use synthetic persisted calculation and committed supply controls with stable explicit facts and approved identities. Confirm that exact documented replays recover the original record and produce one business effect. Preserve the binding, original request, API semantics and safe replay boundaries. Control requests and effects with a bounded test budget. Use existing CORE sources and ordinary reporting evidence. Governed job creation and unfinished integrations are outside this scope.
 6. **Evidence and cleanup.** Correlate each request, exact revisions and package identity with execution and observer receipts. Revalidate contract and deployment identity at completion. Preserve test records and private audit history. Revoke only explicitly approved run-exclusive temporary credentials. Record gaps and stop after unexpected success, business changes or contract drift.
+
+### Hosted negative observations
+
+| Intentional CORE control | Expected response | Observer claim |
+| --- | --- | --- |
+| Valid synthetic `POST /v1/supplies` with QA B operational full key and QA A expected context | 403 `auth_context_mismatch` | Zero new business records or economic jobs/items. |
+| Valid synthetic `POST /v1/supplies` with malformed expected context and an otherwise insufficient scope | 400 `invalid_expected_context` | Assertion validation precedes scope enforcement. Zero new records or jobs/items. |
+| `GET /v1/supplies` under QA A sandbox read-only, then sandbox calculate-only | 403 `operational_key_required`, then 403 `insufficient_scope` | Scope-before-environment precedence for this read. |
+| Lock and mark-filed endpoints under QA A sandbox full, with valid request shapes | 403 `sandbox_filing_unavailable` and documented detail for each | Zero changes to filing state, business effects and jobs/items. |
+
+Use the pinned fixture request shapes. The intentional server assertion controls use a separate direct CORE driver because the PHP SDK manages its own assertion header. Approve the exact matrix and dispatch budgets privately before execution.
 
 Hosted acceptance and final Gate A approval remain pending. The candidate preparation and independent acceptance of its evidence are separate from publication.

@@ -113,6 +113,11 @@ jobs:
         run: |
           docker run --rm --network none --volume "${PWD}:/sdk:ro" vat-sdk-web-sapi \
             python3 /sdk/tests/support/web-sapi/run.py "$QUALIFICATION_PROFILE"
+      - name: Verify missing ext-curl separately from unsupported web admission
+        if: matrix.profile == 'mismatched'
+        run: |
+          docker run --rm --network none --volume "${PWD}:/sdk:ro" vat-sdk-web-sapi \
+            python3 /sdk/tests/support/web-sapi/run.py missing-curl
 
   distribution:
     name: Distribution / ${{ matrix.profile }}

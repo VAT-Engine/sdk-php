@@ -184,14 +184,14 @@ try {
 }
 $elapsed = (hrtime(true) - $start) / 1e6;
 $modules = PHP_SAPI === 'apache2handler' ? apache_get_modules() : [];
-$curl = curl_version();
+$curl = extension_loaded('curl') ? curl_version() : [];
 $facadePath = (string) (new ReflectionClass(VatClient::class))->getFileName();
 header('Content-Type: application/json');
 echo json_encode([
     'mode' => $mode, 'result' => $result, 'elapsedMs' => round($elapsed, 1),
     'pid' => getmypid(), 'sapi' => PHP_SAPI, 'php' => PHP_VERSION,
-    'libcurl' => $curl['version'], 'ares' => $curl['ares'] ?? null, 'ssl' => $curl['ssl_version'],
-    'asyncDns' => ($curl['features'] & CURL_VERSION_ASYNCHDNS) !== 0,
+    'libcurl' => $curl['version'] ?? null, 'ares' => $curl['ares'] ?? null, 'ssl' => $curl['ssl_version'] ?? null,
+    'asyncDns' => isset($curl['features']) && ($curl['features'] & CURL_VERSION_ASYNCHDNS) !== 0,
     'apachePrefork' => in_array('prefork', $modules, true),
     'serverCode' => $serverCode, 'serverDetailMatches' => $serverDetailMatches,
     'installed' => str_starts_with($facadePath, __DIR__ . '/vendor/'),
