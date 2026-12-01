@@ -66,18 +66,26 @@ $binaryIdentity = static function (): array {
             [$major, $minor] = array_map(hexdec(...), explode(':', $fields[3]));
             $device = $stat['dev'] ?? -1;
             if (
-                $stat === false || $stat['ino'] !== (int) $fields[4] || isset($mappings[$name])
+                $stat === false || $stat['ino'] !== (int) $fields[4]
                 || (($device >> 8 & 0xfff) | ($device >> 32 & ~0xfff)) !== $major
                 || (($device & 0xff) | ($device >> 12 & ~0xff)) !== $minor
             ) {
                 throw new RuntimeException('The file no longer backs the executable mapping.');
+            }
+            $identity = ['deviceMajor' => $major, 'deviceMinor' => $minor, 'inode' => $stat['ino']];
+            if (isset($mappingFiles[$name])) {
+                if ($mappingFiles[$name] !== $identity) {
+                    throw new RuntimeException('Mapped files with the same name have different identities.');
+                }
+
+                continue;
             }
             $digest = hash_init('sha256');
             if (hash_update_stream($digest, $stream) !== $stat['size']) {
                 throw new RuntimeException('Could not hash the entire mapped file.');
             }
             $mappings[$name] = hash_final($digest);
-            $mappingFiles[$name] = ['deviceMajor' => $major, 'deviceMinor' => $minor, 'inode' => $stat['ino']];
+            $mappingFiles[$name] = $identity;
         } finally {
             fclose($stream);
         }
