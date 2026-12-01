@@ -153,7 +153,11 @@ jobs:
           python3 -B scripts/check_distribution.py \
             --revision "$GITHUB_SHA" --profile "${{ matrix.profile }}" --vcs-zip "$RUNNER_TEMP/vcs-dist.zip"
       - name: Reproduce and qualify the exact local candidate
+        env:
+          CANDIDATE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           umask 022
-          python3 -B scripts/build_candidate.py             --revision "$GITHUB_SHA" --profile "${{ matrix.profile }}" --output "$RUNNER_TEMP/candidate"
+          test "$(git rev-parse "$CANDIDATE_COMMIT^{tree}")" = "$(git rev-parse HEAD^{tree})"
+          python3 -B scripts/build_candidate.py \
+            --revision "$CANDIDATE_COMMIT" --profile "${{ matrix.profile }}" --output "$RUNNER_TEMP/candidate"
           (cd "$RUNNER_TEMP/candidate" && sha256sum --check SHA256SUMS)

@@ -2,7 +2,6 @@
 """Build a reproducible Composer candidate and qualify its offline installation."""
 
 import argparse
-from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
@@ -18,6 +17,7 @@ from check_distribution import ENV, PACKAGE, ROOT, check_zip, install, run, trac
 COMPOSER_VERSION = "2.11.3"
 CANDIDATE_VERSION = "0.1.0-RC1"
 ARCHIVE_NAME = "vat-engine-sdk-0.1.0-RC1.zip"
+ZIP_EPOCH = (1980, 1, 1, 0, 0, 0)
 
 
 def build(base, exported, composer, env):
@@ -33,14 +33,13 @@ def build(base, exported, composer, env):
     return base / ARCHIVE_NAME
 
 
-def normalize_composer_zip(archive, expected, epoch):
+def normalize_composer_zip(archive, expected):
     check_zip(archive, expected, rooted=False)
     canonical = archive.parent / "normalized" / ARCHIVE_NAME
     canonical.parent.mkdir()
-    timestamp = datetime.fromtimestamp(epoch, timezone.utc).timetuple()[:6]
     with zipfile.ZipFile(archive) as source, zipfile.ZipFile(canonical, "x") as target:
         for name in sorted(expected):
-            entry = zipfile.ZipInfo(name, date_time=timestamp)
+            entry = zipfile.ZipInfo(name, date_time=ZIP_EPOCH)
             entry.create_system = 3
             entry.external_attr = (stat.S_IFREG | 0o644) << 16
             target.writestr(entry, source.read(name), compress_type=zipfile.ZIP_STORED)
@@ -74,8 +73,8 @@ def main():
         base = Path(directory)
         exported = base / "source.tar"
         run("git", "archive", "--format=tar", f"--output={exported}", revision)
-        first = normalize_composer_zip(build(base / "one", exported, args.composer, env), expected, int(epoch))
-        second = normalize_composer_zip(build(base / "two", exported, args.composer, env), expected, int(epoch))
+        first = normalize_composer_zip(build(base / "one", exported, args.composer, env), expected)
+        second = normalize_composer_zip(build(base / "two", exported, args.composer, env), expected)
         check_zip(first, expected, rooted=False)
         check_zip(second, expected, rooted=False)
         payload = first.read_bytes()
@@ -97,7 +96,7 @@ def main():
             "sourceCommit": revision, "sourceTree": tree, "sourceDateEpoch": int(epoch),
             "openapiSha256": hashlib.sha256(contract).hexdigest(), "files": len(expected),
             "composer": composer, "php": php, "consumerProfile": args.profile,
-            "archiveFormat": "ZIP_STORED with UTC Git commit timestamps and 0644 file modes",
+            "archiveFormat": "ZIP_STORED with fixed ZIP epoch and 0644 file modes",
         }
         args.output.mkdir(parents=True, exist_ok=True)
         with (args.output / ARCHIVE_NAME).open("xb") as destination, first.open("rb") as source:
