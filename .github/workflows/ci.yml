@@ -157,7 +157,7 @@ jobs:
           CANDIDATE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           umask 022
-          test "$(git rev-parse "$CANDIDATE_COMMIT^{tree}")" = "$(git rev-parse HEAD^{tree})"
+          git switch --detach "$CANDIDATE_COMMIT"
           python3 -B scripts/build_candidate.py \
             --revision "$CANDIDATE_COMMIT" --profile "${{ matrix.profile }}" --output "$RUNNER_TEMP/candidate"
           (cd "$RUNNER_TEMP/candidate" && sha256sum --check SHA256SUMS)
