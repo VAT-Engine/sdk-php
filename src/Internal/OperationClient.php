@@ -76,7 +76,10 @@ final readonly class OperationClient
             $headers['Accept'] = implode(', ', $media);
             $bytes = null;
             if ($body !== null) {
-                if (is_array($body) && $body !== [] && array_is_list($body)) {
+                if (
+                    (is_array($body) && $body !== [] && array_is_list($body))
+                    || (is_object($body) && $body::class !== stdClass::class)
+                ) {
                     throw new WireException('Expected a CORE request object.');
                 }
                 $object = $body instanceof stdClass ? $body : (object) $body;

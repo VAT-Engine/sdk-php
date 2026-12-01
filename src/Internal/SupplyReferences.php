@@ -16,12 +16,15 @@ final class SupplyReferences
 
     public static function normalize(#[SensitiveParameter] stdClass $body): stdClass
     {
-        $body = clone $body;
+        $body = self::snapshot($body);
         $input = $body->event ?? null;
-        if (!$input instanceof stdClass && (!is_array($input) || array_is_list($input))) {
+        if (
+            (is_object($input) && $input::class !== stdClass::class)
+            || (!is_object($input) && (!is_array($input) || array_is_list($input)))
+        ) {
             throw new WireException('Expected a committed supply event object.');
         }
-        $event = $input instanceof stdClass ? clone $input : (object) $input;
+        $event = self::snapshot($input);
         $event->external_order_id = self::reference($event->external_order_id ?? null, true);
         $event->external_line_id = self::reference($event->external_line_id ?? null, true);
         $type = $event->event_type ?? null;
@@ -40,6 +43,18 @@ final class SupplyReferences
         }
         $body->event = $event;
         return $body;
+    }
+
+    /** @param array<array-key, mixed>|stdClass $input */
+    private static function snapshot(#[SensitiveParameter] array|stdClass $input): stdClass
+    {
+        $copy = new stdClass();
+        $fields = $input instanceof stdClass ? get_object_vars($input) : $input;
+        // Assign by value so normalizing a field cannot change a reference owned by the caller.
+        foreach ($fields as $key => $value) {
+            $copy->{$key} = $value;
+        }
+        return $copy;
     }
 
     private static function reference(#[SensitiveParameter] mixed $value, bool $required): ?string

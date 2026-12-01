@@ -90,6 +90,42 @@ final class CoreBehaviorTest extends TestCase
         self::assertCount(0, $adapter->requests);
     }
 
+    public function testSupplyPreparationDoesNotInvokeApplicationObjectHooks(): void
+    {
+        $adapter = new ClientTestAdapter([]);
+        $client = self::client($adapter);
+        $customObject = new class extends stdClass {
+            public function __clone()
+            {
+                throw new \LogicException('An application clone hook ran during request preparation.');
+            }
+        };
+        self::error('invalid_request', static fn () => $client->supplies()->commit($customObject));
+
+        $body = self::supply();
+        $body->event = $customObject;
+        self::error('invalid_request', static fn () => $client->supplies()->commit($body));
+        self::assertCount(0, $adapter->requests);
+    }
+
+    public function testSupplyNormalizationDoesNotWriteThroughPhpReferences(): void
+    {
+        $body = self::supply();
+        $event = $body->event;
+        $original = " \torder-reference ";
+        $body->event =& $event;
+        $event->external_order_id =& $original;
+        $adapter = new ClientTestAdapter([self::response('supply-replay', 0)]);
+        self::client($adapter)->supplies()->commit($body);
+
+        self::assertSame(" \torder-reference ", $original);
+        self::assertSame($event, $body->event);
+        self::assertStringContainsString(
+            '"external_order_id":"order-reference"',
+            $adapter->requests[0]->body() ?? '',
+        );
+    }
+
     public function testWeakCallersAndInt64DownloadRoundTrip(): void
     {
         $adapter = new ClientTestAdapter([
