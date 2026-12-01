@@ -40,7 +40,7 @@ final readonly class Vat
     }
 
     /**
-     * Calculate and persist a VAT calculation using the operational API.
+     * Calculate and persist a VAT calculation in the authenticated data environment.
      *
      * @param array{country: string, currency: string, tax_class_id: string, gross_amount_minor: int, price_includes_vat: bool, transaction_date?: string}|\stdClass $body
      * @param array{'X-Source-ID'?: string, 'Idempotency-Key'?: string} $headers

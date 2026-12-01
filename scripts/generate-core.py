@@ -34,7 +34,7 @@ NOTES = {
     "GET /v1/information/vat": "Read source-reported VAT information.",
     "POST /v1/information/tax-class/resolve": "Resolve informational classification without a governed confirmation.",
     "POST /v1/information/vat/calculate": "Preview conditional VAT arithmetic without saving a calculation.",
-    "POST /v1/vat/calculate": "Calculate and persist a VAT calculation using the operational API.",
+    "POST /v1/vat/calculate": "Calculate and persist a VAT calculation in the authenticated data environment.",
     "POST /v1/supplies": "Commit a supply revision or receive the existing receipt for a matching replay.",
     "GET /v1/reports/filing-prep": "Read filing preparation, including blockers and evidence.",
     "POST /v1/reports/locked-return-periods/union-oss": "Lock the prepared Union OSS return period.",
