@@ -257,7 +257,7 @@ def render_pagination(spec, operation, query, response):
             "     */",
             f"    public function {name}(",
             "        #[SensitiveParameter] array $query = [],",
-            "        mixed $maxPages = 10_000,",
+            "        #[SensitiveParameter] mixed $maxPages = 10_000,",
             "        #[SensitiveParameter] ?Closure $isCancelled = null,",
             "    ): \\Generator {",
             f"        /** @var {generator} $sequence */",

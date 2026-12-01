@@ -120,7 +120,7 @@ final readonly class OperationClient
     public function paginator(
         string $operation,
         #[SensitiveParameter] array $query,
-        mixed $maxPages,
+        #[SensitiveParameter] mixed $maxPages,
         #[SensitiveParameter] ?Closure $isCancelled,
     ): Paginator {
         $definition = CoreOperations::OPERATIONS[$operation] ?? null;
@@ -151,7 +151,8 @@ final readonly class OperationClient
             $maxPages,
             $current,
             $isCancelled,
-            fn (Closure $cancel): TrustedBinding => $binding ?? $this->discoverPaginationContext($destination, $cancel),
+            fn (#[SensitiveParameter] Closure $cancel): TrustedBinding =>
+                $binding ?? $this->discoverPaginationContext($destination, $cancel),
             function (
                 #[SensitiveParameter] array $pageQuery,
                 #[SensitiveParameter] TrustedBinding $anchor,
@@ -168,7 +169,8 @@ final readonly class OperationClient
                 /** @var ApiResponse<CommittedSupplyPage|CustomerVATEventsResponse|TransactionListResponse> $page */
                 return $page;
             },
-            fn (mixed $cursor): string => $this->cursorFingerprint($operation, $cursor, $rules['uuid']),
+            fn (#[SensitiveParameter] mixed $cursor): string =>
+                $this->cursorFingerprint($operation, $cursor, $rules['uuid']),
         );
     }
 

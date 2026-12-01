@@ -86,7 +86,7 @@ final readonly class CustomerVat
      */
     public function eventPages(
         #[SensitiveParameter] array $query = [],
-        mixed $maxPages = 10_000,
+        #[SensitiveParameter] mixed $maxPages = 10_000,
         #[SensitiveParameter] ?Closure $isCancelled = null,
     ): \Generator {
         /** @var \Generator<int, ApiResponse<\VatEngine\Sdk\Dto\CustomerVATEventsResponse>> $sequence */
@@ -109,7 +109,7 @@ final readonly class CustomerVat
      */
     public function iterateEvents(
         #[SensitiveParameter] array $query = [],
-        mixed $maxPages = 10_000,
+        #[SensitiveParameter] mixed $maxPages = 10_000,
         #[SensitiveParameter] ?Closure $isCancelled = null,
     ): \Generator {
         /** @var \Generator<int, \VatEngine\Sdk\Dto\CustomerVATResult> $sequence */

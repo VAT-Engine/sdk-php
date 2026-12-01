@@ -56,7 +56,7 @@ final class ApiResponse
     /** Verify a documented export against independently supplied SHA-256 and/or decoded byte length. */
     public function prepareDownload(
         #[SensitiveParameter] mixed $expectedSha256Hex = null,
-        mixed $expectedByteLength = null,
+        #[SensitiveParameter] mixed $expectedByteLength = null,
     ): PreparedDownload {
         $download = self::$downloads[$this] ?? throw new ClientException('invalid_request');
         return PreparedDownload::prepare(

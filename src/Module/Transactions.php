@@ -49,7 +49,7 @@ final readonly class Transactions
      */
     public function pages(
         #[SensitiveParameter] array $query = [],
-        mixed $maxPages = 10_000,
+        #[SensitiveParameter] mixed $maxPages = 10_000,
         #[SensitiveParameter] ?Closure $isCancelled = null,
     ): \Generator {
         /** @var \Generator<int, ApiResponse<\VatEngine\Sdk\Dto\TransactionListResponse>> $sequence */
@@ -72,7 +72,7 @@ final readonly class Transactions
      */
     public function iterate(
         #[SensitiveParameter] array $query = [],
-        mixed $maxPages = 10_000,
+        #[SensitiveParameter] mixed $maxPages = 10_000,
         #[SensitiveParameter] ?Closure $isCancelled = null,
     ): \Generator {
         /** @var \Generator<int, \VatEngine\Sdk\Dto\TransactionItem> $sequence */

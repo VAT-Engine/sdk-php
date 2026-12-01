@@ -27,7 +27,7 @@ final readonly class PreparedDownload
         string $mediaType,
         #[SensitiveParameter] array $dispositions,
         #[SensitiveParameter] mixed $expectedSha256Hex,
-        mixed $expectedByteLength,
+        #[SensitiveParameter] mixed $expectedByteLength,
     ): self {
         if (
             ($expectedSha256Hex !== null && (

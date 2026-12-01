@@ -138,6 +138,66 @@ final class PaginationTest extends TestCase
         self::assertCount(2, $adapter->requests);
     }
 
+    /** @return iterable<string, array{bool}> */
+    public static function invalidCursorLocations(): iterable
+    {
+        yield 'starting cursor' => [true];
+        yield 'response cursor' => [false];
+    }
+
+    #[DataProvider('invalidCursorLocations')]
+    public function testInvalidCursorIsRedactedWithTraceArgumentsEnabled(bool $starting): void
+    {
+        $marker = 'cursor-fixture-redaction';
+        $cursor = $marker . "\x01";
+        $body = json_encode(['transactions' => [], 'next_cursor' => $cursor], JSON_THROW_ON_ERROR);
+        $adapter = new ClientTestAdapter($starting ? [] : [self::context(), self::page($body)]);
+        $events = [];
+        $client = new VatClient(
+            'synthetic-page-key',
+            new Transport(adapter: $adapter),
+            diagnostic: static function (array $event) use (&$events): void {
+                $events[] = $event;
+            },
+        );
+        $pages = $client->transactions()->pages($starting ? ['cursor' => $cursor] : []);
+        $previous = ini_set('zend.exception_ignore_args', '0');
+        self::assertNotFalse($previous);
+        try {
+            $failure = self::error('invalid_cursor', $pages->rewind(...));
+            self::assertStringContainsString('SensitiveParameterValue', print_r($failure->getTrace(), true));
+            self::assertStringNotContainsString($marker, print_r($failure->getTrace(), true));
+            self::assertStringNotContainsString($marker, (string) $failure . print_r($failure, true));
+            self::assertStringNotContainsString($marker, print_r($events, true));
+            self::assertCount($starting ? 0 : 2, $events);
+            self::assertCount($starting ? 0 : 2, $adapter->requests);
+        } finally {
+            ini_set('zend.exception_ignore_args', $previous);
+        }
+    }
+
+    public function testMalformedPageLimitArgumentIsRedacted(): void
+    {
+        $adapter = new ClientTestAdapter([]);
+        $client = self::client($adapter);
+        $marker = 'pagination-limit-fixture-redaction';
+        $previous = ini_set('zend.exception_ignore_args', '0');
+        self::assertNotFalse($previous);
+        try {
+            // Exercise a dynamically typed caller passing the wrong input.
+            // @phpstan-ignore argument.type
+            $client->transactions()->pages(maxPages: $marker);
+            self::fail('A non-integer page limit was accepted.');
+        } catch (ClientException $failure) {
+            self::assertSame('invalid_request', $failure->kind);
+            self::assertStringContainsString('SensitiveParameterValue', print_r($failure->getTrace(), true));
+            self::assertStringNotContainsString($marker, print_r($failure->getTrace(), true));
+            self::assertCount(0, $adapter->requests);
+        } finally {
+            ini_set('zend.exception_ignore_args', $previous);
+        }
+    }
+
     public function testRotationBeforeFirstPageOrBetweenPagesClosesTheScan(): void
     {
         $adapter = new ClientTestAdapter([]);

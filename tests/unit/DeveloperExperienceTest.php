@@ -80,6 +80,35 @@ final class DeveloperExperienceTest extends TestCase
         self::assertSame(['byteLength' => 68], $download->__debugInfo());
     }
 
+    public function testExportMetadataAndBytesAreExplicitAndMalformedArgumentsStayRedacted(): void
+    {
+        $marker = 'export-fixture-redaction';
+        $bytes = '{"value":"' . $marker . '"}';
+        $disposition = 'attachment; filename=' . $marker . '.json';
+        $headers = ['content-type' => ['application/json'], 'content-disposition' => [$disposition]];
+        $client = self::client(new ClientTestAdapter([new Response(200, $headers, $bytes)]));
+        $response = $client->reports()->downloadLockedUnionOssExport(1);
+        $download = $response->prepareDownload(hash('sha256', $bytes), strlen($bytes));
+        self::assertSame([$disposition], $response->header('content-disposition'));
+        self::assertSame($marker . '.json', $download->filename);
+        self::assertSame($bytes, $download->bytes());
+        self::assertStringNotContainsString($marker, print_r($response, true) . print_r($download, true));
+
+        $previous = ini_set('zend.exception_ignore_args', '0');
+        self::assertNotFalse($previous);
+        try {
+            $response->prepareDownload(expectedByteLength: $marker);
+            self::fail('A non-integer byte length was accepted.');
+        } catch (ClientException $failure) {
+            self::assertSame('invalid_request', $failure->kind);
+            self::assertStringContainsString('SensitiveParameterValue', print_r($failure->getTrace(), true));
+            self::assertStringNotContainsString($marker, print_r($failure->getTrace(), true));
+            self::assertStringNotContainsString($marker, (string) $failure . print_r($failure, true));
+        } finally {
+            ini_set('zend.exception_ignore_args', $previous);
+        }
+    }
+
     public function testCsvAndNonExport(): void
     {
         $bytes = file_get_contents(__DIR__ . '/../../contract/fixtures/payloads/transactions.csv');
