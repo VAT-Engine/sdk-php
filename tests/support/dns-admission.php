@@ -77,12 +77,13 @@ $protected = static fn () => $strict->request('POST /v1/supplies', new Request('
 $new = static fn () => new Client($transport, resilience: new ResilienceOptions(timeoutMs: 1500));
 $call = static fn (Client $client, ?Closure $cancel = null): Response =>
     $client->request('GET /health', $health, $cancel);
+$initialPhases = ['preflight', 'circuit_open', 'circuit_half_open', 'preflight', 'circuit_open'];
 try {
     $expect('deadline_exceeded', $protected);
     $expect('circuit_open', $protected);
     usleep(35_000);
     $expect('deadline_exceeded', $protected);
-    if ($phases !== ['preflight', 'preflight'] || resolverEvents($events) !== 'SS') {
+    if ($phases !== $initialPhases || resolverEvents($events) !== 'SS') {
         throw new RuntimeException('Strict preflights and half-open admission did not count independently.');
     }
 
@@ -118,7 +119,7 @@ try {
 
 reportResources(6, 'admission-drained', 0, verifyCleanup($events, 8, $baseline));
 $expect('resolver_budget_exhausted', static fn () => $call($new()));
-if ($phases !== ['preflight', 'preflight', 'preflight', 'preflight']) {
+if ($phases !== [...$initialPhases, 'preflight', 'circuit_open', 'preflight']) {
     throw new RuntimeException('A rejected preflight invoked the protected operation.');
 }
 printf(
