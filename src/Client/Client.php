@@ -36,7 +36,7 @@ final class Client
         ?ResilienceOptions $resilience = null,
         #[SensitiveParameter] private readonly ?Closure $diagnostic = null,
     ) {
-        WorkerResolverBudget::assertSupported();
+        WorkerResolverBudget::assertSupported($this->transport);
         if ($this->binding !== null && !$this->binding->matchesDestination($this->transport->destination())) {
             throw new ClientException('context_destination');
         }

@@ -32,6 +32,12 @@ final readonly class Transport
         return $this->baseUrl->identity();
     }
 
+    /** @internal Web admission is restricted to the verified reference adapter. */
+    public function hasBoundedWebResolver(): bool
+    {
+        return $this->adapter instanceof CurlAdapter && WebResolverProfile::isSupported();
+    }
+
     /** @param ?Closure(): bool $isCancelled Cooperative synchronous cancellation poll. */
     public function send(
         #[SensitiveParameter] Request $request,

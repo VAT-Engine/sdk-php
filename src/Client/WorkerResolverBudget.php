@@ -7,18 +7,19 @@ namespace VatEngine\Sdk\Client;
 use Closure;
 use VatEngine\Sdk\Transport\Failure;
 use VatEngine\Sdk\Transport\Response;
+use VatEngine\Sdk\Transport\Transport;
 use VatEngine\Sdk\Transport\TransportException;
 
-/** @internal Process-lifetime guard for supervised single-threaded CLI workers. */
+/** @internal Serial dispatch for the two qualified execution profiles. */
 final class WorkerResolverBudget
 {
     private const LIMIT = 8;
     private static int $outstanding = 0;
     private static bool $active = false;
 
-    public static function assertSupported(): void
+    public static function assertSupported(Transport $transport): void
     {
-        if (PHP_SAPI !== 'cli' || PHP_OS_FAMILY !== 'Linux') {
+        if (!(PHP_SAPI === 'cli' && PHP_OS_FAMILY === 'Linux') && !$transport->hasBoundedWebResolver()) {
             throw new ClientException('unsupported_resolver_worker');
         }
     }
@@ -39,7 +40,7 @@ final class WorkerResolverBudget
         } catch (TransportException $error) {
             // HTTP dispatch certainty cannot establish whether a native DNS lookup was started.
             $unresolved = [Failure::Deadline, Failure::Cancelled, Failure::Adapter, Failure::Network];
-            if ($error->adapterEntered && in_array($error->failure, $unresolved, true)) {
+            if (PHP_SAPI === 'cli' && $error->adapterEntered && in_array($error->failure, $unresolved, true)) {
                 ++self::$outstanding;
             }
             throw $error;

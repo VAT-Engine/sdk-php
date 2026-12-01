@@ -21,7 +21,7 @@ RUNTIME_FILES = {"src/Platform.php", "src/Generated/Schema.php", "src/Generated/
 } | {
     f"src/Transport/{name}.php" for name in (
         "Adapter", "BaseUrl", "CurlAdapter", "Failure", "Invocation", "Options",
-        "Request", "Response", "ResponseCollector", "Transport", "TransportException",
+        "Request", "Response", "ResponseCollector", "Transport", "TransportException", "WebResolverProfile",
     )
 } | {
     f"src/Client/{name}.php" for name in (
