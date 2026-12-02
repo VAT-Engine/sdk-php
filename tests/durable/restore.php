@@ -44,6 +44,8 @@ $source = new PostgresStorage(
     STORE,
 );
 $source->enroll($enrollment);
+file_put_contents($directory . '/before-admission-backup-request', 'enrollment before any jobs');
+check($waitFor(static fn(): bool => is_file($directory . '/before-admission-backup-ready'), 10_000), 'early backup');
 $sale = $source->enqueue($enrollment, $recoveredIntent);
 $refund = $source->enqueue($enrollment, SupplyIntent::fromJson($vectors['refund']->inputBodyUtf8, $sale->jobId));
 $unproved = $source->enqueue($enrollment, namedSale($rawSale, 'remote-absence-unestablished'));
@@ -64,6 +66,8 @@ $sourceOperations = (new PostgresStorage(
     STORE,
 ))->operations($recoveryExecution);
 $sourceOperations->quarantine($heldEnrollment, $heldJob->jobId, $action());
+file_put_contents($directory . '/before-permit-backup-request', 'original admission before first permit');
+check($waitFor(static fn(): bool => is_file($directory . '/before-permit-backup-ready'), 10_000), 'job-only backup');
 $stale = null;
 $oldAttempt = null;
 $fault = (object) [
@@ -131,6 +135,7 @@ check(
 );
 check($stale instanceof Claim && is_string($oldAttempt) && count($traffic()) === $before + 1, 'one original dispatch');
 $original->stop(0);
+$fencedInventory = $sourceOperations->captureRecoveryInventory();
 file_put_contents($directory . '/restore-request', 'source worker drained and fenced');
 check($waitFor(static fn(): bool => is_file($directory . '/restore-ready'), 18_000), 'restored isolated PostgreSQL');
 
@@ -160,7 +165,7 @@ check(
 check($targetCommands->reconcileDispatch($stale, $oldAttempt, $recoveryExecution, 1000) === null, 'stale permit');
 check($targetCommands->claim([$enrollment], $recoveryExecution, null) === null, 'recovery prevents new claims');
 rejects('admission_held', fn() => $destination->enqueue($enrollment, $recoveredIntent));
-rejects('operation_conflict', fn() => $operations->completeRecovery($recovery->id, $action()));
+rejects('operation_conflict', fn() => $operations->completeRecovery($recovery->id, $action(), $fencedInventory));
 
 $saved = json_decode(file_get_contents($directory . '/restore-sale.receipt'), true, flags: JSON_THROW_ON_ERROR);
 $data = json_decode($saved['body'], false, 64, JSON_THROW_ON_ERROR);
@@ -183,7 +188,8 @@ rejects('operation_conflict', fn() => $operations->reviewRestoredJob($enrollment
 $operations->reviewRestoredJob($enrollment, $refund->jobId, true, $action());
 $operations->reviewRestoredJob($enrollment, $unproved->jobId, false, $action());
 $operations->reviewRestoredJob($heldEnrollment, $heldJob->jobId, false, $action());
-$operations->completeRecovery($recovery->id, $action());
+rejects('recovery_inventory_required', fn() => $operations->completeRecovery($recovery->id, $action()));
+$operations->completeRecovery($recovery->id, $action(), $fencedInventory);
 check($operations->statistics($heldEnrollment)['admissionHeld'], 'binding integrity hold survives real restore');
 rejects('admission_held', fn() => $destination->enqueue($heldEnrollment, $recoveredIntent));
 $healthy = new Worker(
@@ -201,6 +207,60 @@ $history = array_slice($traffic(), $before);
 check(count($history) === 2, 'one sale and one correction from restore qualification');
 $data = json_decode($history[1]['body'], false, 64, JSON_THROW_ON_ERROR);
 check($data->original_supply_event_id === $confirmed->id, 'restored dependency uses independently observed UUID');
-check($operations->inspect($enrollment, $unproved->jobId)['uncertain'], 'unproved job retains uncertainty');
+$unresolved = $operations->inspect($enrollment, $unproved->jobId);
+check(
+    $unresolved['uncertain'] && $unresolved['reason'] === 'recovery_unresolved',
+    'unproved job retains uncertainty and can only be reconciled with independently observed acceptance',
+);
 echo "actual backup and restore fenced stale attempts and reconciled a post-snapshot sale before linked refund\n";
 echo 'restored request SHA-256 ' . $review['requestSha256'] . "\n";
+
+$fencedRestores = [];
+foreach (['vat_php11_missing_job' => false, 'vat_php11_missing_permit' => true] as $partialDb => $keptAdmission) {
+    $partial = new PostgresStorage(
+        static fn(): PDO => connect(role: 'vat_php09_runtime', database: $partialDb),
+        $partialDb,
+        STORE,
+    );
+    $partialOps = (new PostgresStorage(
+        static fn(): PDO => connect(role: 'vat_php11_operator', database: $partialDb),
+        $partialDb,
+        STORE,
+    ))->operations($recoveryExecution);
+    $observer = connect(database: $partialDb);
+    $partialRecovery = $action();
+    $partialOps->beginRecovery($partialRecovery);
+    if ($keptAdmission) {
+        check(
+            $partialOps->inspect($enrollment, $sale->jobId)['postPermits'] === 0,
+            'older snapshot really lacks charged permit',
+        );
+        $partialOps->reviewRestoredJob($enrollment, $sale->jobId, false, $action());
+        $partialOps->reviewRestoredJob($enrollment, $refund->jobId, false, $action());
+        $partialOps->reviewRestoredJob($enrollment, $unproved->jobId, false, $action());
+        $partialOps->reviewRestoredJob($heldEnrollment, $heldJob->jobId, false, $action());
+    } else {
+        check($partialOps->inspect($enrollment, $sale->jobId) === null, 'older snapshot really lacks the sale');
+    }
+    check(
+        !$observer->query('SELECT EXISTS(SELECT FROM vat_sdk_durable.jobs WHERE restore_review)')->fetchColumn(),
+        'no surviving jobs remain unreviewed',
+    );
+    rejects('recovery_inventory_mismatch', fn() => $partialOps->completeRecovery(
+        $partialRecovery->id,
+        $action(),
+        $fencedInventory,
+    ));
+    rejects('admission_held', fn() => $partial->enqueue($enrollment, $recoveredIntent));
+    check($partial->workerStore()->claim([$enrollment], $recoveryExecution, null) === null, 'worker remains fenced');
+    check(
+        $observer->query('SELECT count(*) FROM vat_sdk_durable.jobs')->fetchColumn() === ($keptAdmission ? 4 : 0)
+            && $observer->query('SELECT count(*) FROM vat_sdk_durable.dispatch_attempts')->fetchColumn() === 0
+            && $observer->query('SELECT recovery_id FROM vat_sdk_durable.store')->fetchColumn() === $partialRecovery->id
+            && count($traffic()) === $before + 2,
+        'restoration did not admit another job, create a permit, or allow another POST',
+    );
+    $fencedRestores[$partialDb] = $partialRecovery->id;
+}
+file_put_contents($directory . '/fenced-restores.json', json_encode($fencedRestores, JSON_THROW_ON_ERROR));
+echo "actual backup restores missing the admission or charged permit remained fenced with zero additional POSTs\n";

@@ -7,10 +7,21 @@ UPDATE vat_sdk_durable.bindings b SET admission_held=true WHERE EXISTS (
 CREATE FUNCTION vat_sdk_durable.registration_digest(text,text,text,text) RETURNS text
     LANGUAGE sql IMMUTABLE STRICT SET search_path=pg_catalog
     RETURN encode(sha256(convert_to(jsonb_build_array($1,$2,$3,$4)::text,'UTF8')),'hex');
-ALTER TABLE vat_sdk_durable.series ADD COLUMN registration_sha256 text COLLATE "C";
-UPDATE vat_sdk_durable.series SET registration_sha256=
-    vat_sdk_durable.registration_digest(source_profile_id::text,order_ref,line_ref,event_ref);
+CREATE FUNCTION vat_sdk_durable.series_identity_digest(text,uuid,text,text,uuid,uuid) RETURNS text
+    LANGUAGE sql IMMUTABLE SET search_path=pg_catalog
+    RETURN encode(sha256(convert_to(jsonb_build_array($1,$2,$3,$4,$5,$6)::text,'UTF8')),'hex');
+ALTER TABLE vat_sdk_durable.series ADD COLUMN registration_sha256 text COLLATE "C",
+    ADD COLUMN identity_sha256 text COLLATE "C";
+WITH registrations AS (
+    SELECT binding_id,id,vat_sdk_durable.registration_digest(source_profile_id::text,order_ref,line_ref,event_ref)
+        AS digest FROM vat_sdk_durable.series
+)
+UPDATE vat_sdk_durable.series s SET registration_sha256=r.digest,
+    identity_sha256=vat_sdk_durable.series_identity_digest(
+        s.binding_id,s.id,r.digest,s.event_type,s.sale_job_id,s.family_id)
+FROM registrations r WHERE (s.binding_id,s.id)=(r.binding_id,r.id);
 ALTER TABLE vat_sdk_durable.series ALTER COLUMN registration_sha256 SET NOT NULL,
+    ALTER COLUMN identity_sha256 SET NOT NULL,
     ADD UNIQUE (binding_id,registration_sha256);
 
 ALTER TABLE vat_sdk_durable.jobs

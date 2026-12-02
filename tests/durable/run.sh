@@ -65,15 +65,25 @@ wait_for_marker() {
     sleep 0.05
   done
 }
+for stage in before-admission before-permit; do
+  wait_for_marker "$stage-backup-request"
+  docker exec "$server" pg_dump -U postgres --format=custom vat_php11_restore_source > "$work/$stage.dump"
+  : > "$work/worker/$stage-backup-ready"
+done
 wait_for_marker backup-request
 docker exec "$server" pg_dump -U postgres --format=custom vat_php11_restore_source > "$work/recovery.dump"
 docker exec -i "$server" pg_restore --list < "$work/recovery.dump" > "$work/recovery.toc"
 sha256sum "$work/recovery.dump"
 : > "$work/worker/backup-ready"
 wait_for_marker restore-request
-docker exec "$server" psql -d vat_php09_test -U postgres -q -c 'CREATE DATABASE vat_php11_restored'
-docker exec -i "$server" pg_restore -U postgres --exit-on-error --single-transaction \
-  --dbname=vat_php11_restored < "$work/recovery.dump"
+restore() {
+  local dump=$1 db=$2
+  docker exec "$server" psql -d vat_php09_test -U postgres -q -c "CREATE DATABASE $db"
+  docker exec -i "$server" pg_restore -U postgres --exit-on-error --single-transaction --dbname="$db" < "$work/$dump.dump"
+}
+restore recovery vat_php11_restored
+restore before-admission vat_php11_missing_job
+restore before-permit vat_php11_missing_permit
 : > "$work/worker/restore-ready"
 if wait "$worker_pid"; then worker_status=0; else worker_status=$?; fi
 worker_pid=

@@ -59,6 +59,18 @@ if (($argv[3] ?? null) === 'after-crash') {
         count($previousHolds) >= 4 && $holds() === $previousHolds,
         'admission holds survived process and primary restart',
     );
+    $fencedRestores = json_decode(
+        file_get_contents($directory . '/fenced-restores.json'),
+        true,
+        flags: JSON_THROW_ON_ERROR,
+    );
+    foreach ($fencedRestores as $database => $recoveryId) {
+        $restarted = connect(database: $database);
+        check(
+            $restarted->query('SELECT recovery_id FROM vat_sdk_durable.store')->fetchColumn() === $recoveryId,
+            'incomplete restore stayed fenced across abrupt PostgreSQL restart',
+        );
+    }
     echo "worker permit and receipt commits recovered after abrupt PostgreSQL restart\n";
     exit;
 }

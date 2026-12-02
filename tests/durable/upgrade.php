@@ -71,7 +71,33 @@ $next = new PostgresStorage(
     $upgradeDb,
     STORE,
 );
+$migrator = new PostgresStorage(
+    static fn(): PDO => connect(role: 'vat_php09_migrator', database: $upgradeDb),
+    $upgradeDb,
+    STORE,
+);
 rejects('unqualified_store', fn() => $next->enqueue($enrollment, $saleIntent));
+$corruptOrder = $upgradeObserver->prepare(<<<'SQL'
+    UPDATE vat_sdk_durable.series SET order_ref=? WHERE (binding_id,id)=
+        (SELECT binding_id,series_id FROM vat_sdk_durable.jobs WHERE id=?)
+    SQL);
+$corruptOrder->execute(['altered-historical-order', $jobs['sale']]);
+rejects('corrupt_record', fn() => $migrator->migrate());
+rejects('unqualified_store', fn() => $next->enqueue($enrollment, $saleIntent));
+check(
+    $upgradeObserver->query('SELECT count(*) FROM vat_sdk_durable.jobs')->fetchColumn() === 2
+        && count($traffic()) === $before + 1,
+    'untrusted historical registration cannot establish a second identity or POST',
+);
+$corruptOrder->execute([$saleIntent->orderReference, $jobs['sale']]);
+$corruptAnchor = $upgradeObserver->prepare(<<<'SQL'
+    UPDATE vat_sdk_durable.series SET sale_job_id=? WHERE (binding_id,id)=
+        (SELECT binding_id,series_id FROM vat_sdk_durable.jobs WHERE id=?)
+    SQL);
+$corruptAnchor->execute([$jobs['refund'], $jobs['refund']]);
+rejects('corrupt_record', fn() => $migrator->migrate());
+rejects('unqualified_store', fn() => $next->enqueue($enrollment, $saleIntent));
+$corruptAnchor->execute([$jobs['sale'], $jobs['refund']]);
 [$interrupted, $marker] = $child('interrupted-migration', getenv('PHP09_AUTOLOAD'));
 try {
     check($waitFor(static fn(): bool => is_file($marker), 3000), 'real upgrade DDL ran before interruption');
@@ -91,11 +117,7 @@ check($frozen->fetch(PDO::FETCH_ASSOC) === $prior && count($traffic()) === $befo
 [$afterRollback] = $child('old-rollback-reader', $argv[3], $jobs['sale']);
 check(proc_close($afterRollback) === 0 && count($traffic()) === $before + 1, 'previous ZIP reopened without a send');
 
-(new PostgresStorage(
-    static fn(): PDO => connect(role: 'vat_php09_migrator', database: $upgradeDb),
-    $upgradeDb,
-    STORE,
-))->migrate();
+$migrator->migrate();
 $upgradeObserver->exec('GRANT SELECT ON vat_sdk_durable.operator_actions TO vat_php09_runtime');
 $upgradeObserver->exec('GRANT INSERT ON vat_sdk_durable.operator_actions TO vat_php11_operator');
 $stateAfter = $upgradeObserver->query('SELECT schema_version,generation FROM vat_sdk_durable.store')->fetch();
@@ -151,3 +173,13 @@ $effects = json_decode(file_get_contents($directory . '/effects.json'), true, fl
 check(isset($effects['upgrade-sale'], $effects['upgrade-refund']), 'independent TLS observer recorded both effects');
 echo "packed A-to-B upgrade: interrupted DDL rolled back, old reader refused v3, three POSTs and two effects\n";
 echo 'upgrade frozen request SHA-256 ' . $prior['frozen_sha256'] . "\n";
+
+$corruptAnchor->execute([$jobs['refund'], $jobs['refund']]);
+$higher = SupplyIntent::fromJson($vectors['refund-next']->inputBodyUtf8, $jobs['sale']);
+rejects('corrupt_record', fn() => $next->enqueue($enrollment, $higher));
+check(
+    $upgradeObserver->query('SELECT count(*) FROM vat_sdk_durable.jobs')->fetchColumn() === 2
+        && count($traffic()) === $before + 3,
+    'later correction cannot inherit corrupted retained series invariants',
+);
+echo "historical migration rejected mutated lookup and correction anchor; later revision stayed held\n";

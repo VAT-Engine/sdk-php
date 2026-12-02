@@ -20,6 +20,7 @@ use VatEngine\Durable\SupplyIntent;
 final readonly class PostgresOperations
 {
     private const MAX_SCAN = 10_000;
+    private const MAX_RECOVERY_ROWS = 50_000;
 
     /** @internal */
     public function __construct(private Transactions $transactions, private Execution $execution)
@@ -163,7 +164,8 @@ final readonly class PostgresOperations
             self::mutable($pdo, $job);
             if (
                 !in_array($job['effective_state'], ['needs_attention', 'outcome_unknown'], true)
-                || $job['worker_reason'] === 'remote_rejected' || $job['restore_review']
+                || in_array($job['worker_reason'], ['remote_rejected', 'recovery_unresolved'], true)
+                || $job['restore_review']
                 || $job['state'] === 'needs_attention' || $job['uncertain'] !== ($replay !== null)
                 || (int) $job['permits'] >= $this->execution->postPermits
                 || (int) $job['preflights'] >= $this->execution->preflightStarts
@@ -378,6 +380,18 @@ final readonly class PostgresOperations
         });
     }
 
+    /**
+     * Capture on the independent authoritative source after fencing all admissions and worker writes.
+     * Retain the digest with the authenticated inventory and the snapshot/incident identity.
+     */
+    public function captureRecoveryInventory(): string
+    {
+        return $this->transactions->owned(static function (PDO $pdo): string {
+            self::requireNoRecovery($pdo);
+            return self::recoveryInventory($pdo);
+        }, exclusiveStore: true);
+    }
+
     /** Call on the isolated restored primary after fencing and stopping all old worker processes. */
     public function beginRecovery(#[SensitiveParameter] OperatorAction $action): void
     {
@@ -390,11 +404,13 @@ final readonly class PostgresOperations
             PostgresStorage::sql($pdo, <<<'SQL'
                 UPDATE vat_sdk_durable.store SET generation=gen_random_uuid(), recovery_id=? WHERE singleton
                 SQL, [$action->id]);
-            $pdo->exec("UPDATE vat_sdk_durable.dispatch_attempts SET outcome='unknown' WHERE outcome='pending'");
-            $pdo->exec(<<<'SQL'
+            Transactions::command($pdo, <<<'SQL'
+                UPDATE vat_sdk_durable.dispatch_attempts SET outcome='unknown' WHERE outcome='pending'
+                SQL);
+            Transactions::command($pdo, <<<'SQL'
                 UPDATE vat_sdk_durable.jobs SET restore_review=true, uncertain=true,
                     worker_state=CASE WHEN worker_state='quarantined' THEN worker_state ELSE 'outcome_unknown' END,
-                    lease_owner=NULL, lease_until=NULL, manual_until=NULL, manual_request_sha256=NULL
+                    lease_owner=NULL, lease_until=NULL, manual_only=true, manual_until=NULL, manual_request_sha256=NULL
                 WHERE coalesce(worker_state,state)<>'delivered'
                 SQL);
         }, exclusiveStore: true);
@@ -420,7 +436,9 @@ final readonly class PostgresOperations
             }
             if (!$verifiedUnsent) {
                 PostgresStorage::sql($pdo, <<<'SQL'
-                    UPDATE vat_sdk_durable.jobs SET restore_review=false WHERE (binding_id,id)=(?,?)
+                    UPDATE vat_sdk_durable.jobs SET restore_review=false,
+                        worker_reason=CASE WHEN worker_reason='remote_rejected' THEN worker_reason
+                            ELSE 'recovery_unresolved' END WHERE (binding_id,id)=(?,?)
                     SQL, [$binding->id, $jobId]);
                 return;
             }
@@ -438,12 +456,22 @@ final readonly class PostgresOperations
         });
     }
 
-    public function completeRecovery(string $recoveryId, #[SensitiveParameter] OperatorAction $action): void
-    {
+    /**
+     * The operator independently verifies inventory provenance and reconciles remote outcomes.
+     * A digest calculated from the restored copy cannot establish that its inventory is complete.
+     */
+    public function completeRecovery(
+        string $recoveryId,
+        #[SensitiveParameter] OperatorAction $action,
+        #[SensitiveParameter] ?string $fencedInventorySha256 = null,
+    ): void {
         self::assertId($recoveryId);
-        $this->transactions->owned(function (PDO $pdo) use ($recoveryId, $action): void {
+        if ($fencedInventorySha256 === null || !preg_match('/\A[0-9a-f]{64}\z/D', $fencedInventorySha256)) {
+            throw new DurableException('recovery_inventory_required');
+        }
+        $this->transactions->owned(function (PDO $pdo) use ($recoveryId, $action, $fencedInventorySha256): void {
             PostgresWorkerStore::guard($pdo, $this->execution);
-            if (!self::audit($pdo, $action, 'complete_restore', details: [$recoveryId])) {
+            if (!self::audit($pdo, $action, 'complete_restore', details: [$recoveryId, $fencedInventorySha256])) {
                 return;
             }
             $unreviewed = $pdo->query(<<<'SQL'
@@ -452,8 +480,52 @@ final readonly class PostgresOperations
             if (PostgresStorage::recovery($pdo) !== $recoveryId || $unreviewed !== false) {
                 self::conflict();
             }
+            if (!hash_equals($fencedInventorySha256, self::recoveryInventory($pdo))) {
+                throw new DurableException('recovery_inventory_mismatch');
+            }
             Transactions::command($pdo, 'UPDATE vat_sdk_durable.store SET recovery_id=NULL WHERE singleton');
         }, exclusiveStore: true);
+    }
+
+    private static function recoveryInventory(#[SensitiveParameter] PDO $pdo): string
+    {
+        $rows = $pdo->query(<<<'SQL'
+            SELECT encode(sha256(convert_to(facts::text,'UTF8')),'hex') FROM (
+                SELECT 0 AS kind, ''::text AS binding, store_id::text AS id, ''::text AS attempt,
+                    jsonb_build_array('store',store_id,schema_version,contract_sha256) AS facts
+                FROM vat_sdk_durable.store
+                UNION ALL
+                SELECT 1,id,'','',jsonb_build_array('binding',id,base_url,context_id,environment,
+                    credential_ref,capacity,retained,admission_held) FROM vat_sdk_durable.bindings
+                UNION ALL
+                SELECT 2,binding_id,id::text,'',jsonb_build_array('series',binding_id,id,source_profile_id,
+                    order_ref,line_ref,event_ref,event_type,sale_job_id,family_id,registration_sha256,
+                    identity_sha256,dispatch_high_water) FROM vat_sdk_durable.series
+                UNION ALL
+                SELECT 3,binding_id,id::text,'',jsonb_build_array('job',binding_id,id,series_id,revision,state,
+                    currency,supply_kind,to_char(supply_date,'YYYY-MM-DD'),extract(epoch FROM admitted_at),
+                    intent_sha256,body_sha256,frozen_sha256,frozen_format,preflights,permits,
+                    extract(epoch FROM first_permit_at))
+                FROM vat_sdk_durable.jobs
+                UNION ALL
+                SELECT 4,binding_id,job_id::text,id,jsonb_build_array('permit',binding_id,job_id,id,
+                    generation,lease_epoch,lease_owner,request_sha256,extract(epoch FROM granted_at),
+                    extract(epoch FROM send_until)) FROM vat_sdk_durable.dispatch_attempts
+                UNION ALL
+                SELECT 5,'','','',jsonb_build_array('execution',execution_digest)
+                FROM vat_sdk_durable.worker_configuration
+            ) inventory ORDER BY kind,binding COLLATE "C",id COLLATE "C",attempt COLLATE "C" LIMIT 50001
+            SQL);
+        $digest = hash_init('sha256');
+        hash_update($digest, "vat-engine.durable.php.recovery-inventory.v1\0");
+        $count = 0;
+        while (($row = $rows->fetchColumn()) !== false) {
+            if (++$count > self::MAX_RECOVERY_ROWS) {
+                throw new DurableException('recovery_inventory_limit');
+            }
+            hash_update($digest, $row);
+        }
+        return hash_final($digest);
     }
 
     private function target(#[SensitiveParameter] PDO $pdo, #[SensitiveParameter] Binding $binding, string $id): array
@@ -478,7 +550,7 @@ final readonly class PostgresOperations
             'invocation_interrupted', 'resolver_budget_exhausted', 'predecessor_pending', 'budget_exhausted',
             'lease_unverifiable', 'permit_unverifiable', 'permit_unusable', 'dispatch_unverifiable',
             'dispatch_interrupted', 'receipt_unverifiable', 'corrupt_record', 'unsupported_record',
-            'paused_by_operator', 'manual_retry',
+                'paused_by_operator', 'manual_retry', 'recovery_unresolved',
             ], true)
         ) {
             $reason = $job['state'] === 'needs_attention' ? 'historical_facts_missing' : null;

@@ -15,6 +15,7 @@ use VatEngine\Durable\Execution;
 use VatEngine\Durable\Storage;
 use VatEngine\Durable\SupplyIntent;
 use VatEngine\Durable\WorkerStorage;
+use VatEngine\Sdk\Client\Environment;
 
 /** Application-owned queue admission. Construct with a factory for the independently trusted primary. */
 final class PostgresStorage implements Storage
@@ -65,6 +66,8 @@ final class PostgresStorage implements Storage
                     throw new DurableException('workers_not_drained');
                 }
                 self::migration($pdo, '003.sql');
+                // Nothing from the tentative backfill can be committed until the v2 evidence verifies.
+                self::verifyHistoricalAdmissions($pdo);
             }
             $this->transactions->requireStore($pdo);
         }, bootstrap: true);
@@ -75,6 +78,81 @@ final class PostgresStorage implements Storage
         $migration = file_get_contents(__DIR__ . '/../migrations/' . $file);
         if ($migration === false || $pdo->exec($migration) === false) {
             throw new DurableException('migration_failed');
+        }
+    }
+
+    private static function verifyHistoricalAdmissions(#[SensitiveParameter] PDO $pdo): void
+    {
+        $inconsistent = $pdo->query(<<<'SQL'
+            SELECT 1 FROM vat_sdk_durable.series s
+            LEFT JOIN (
+                SELECT binding_id,series_id,count(*) AS jobs,max(revision) FILTER (WHERE permits>0) AS watermark
+                FROM vat_sdk_durable.jobs GROUP BY binding_id,series_id
+            ) j ON (j.binding_id,j.series_id)=(s.binding_id,s.id)
+            WHERE j.jobs IS NULL OR s.dispatch_high_water IS DISTINCT FROM j.watermark LIMIT 1
+            SQL)->fetchColumn();
+        $inconsistentPermits = $pdo->query(<<<'SQL'
+            SELECT 1 FROM vat_sdk_durable.jobs j
+            LEFT JOIN (
+                SELECT binding_id,job_id,count(*) AS total,min(request_sha256) AS first_sha,
+                    max(request_sha256) AS last_sha
+                FROM vat_sdk_durable.dispatch_attempts GROUP BY binding_id,job_id
+            ) a ON (a.binding_id,a.job_id)=(j.binding_id,j.id)
+            WHERE j.permits<>coalesce(a.total,0) OR (
+                a.total>0 AND (a.first_sha IS DISTINCT FROM j.frozen_sha256
+                    OR a.last_sha IS DISTINCT FROM j.frozen_sha256)
+            ) LIMIT 1
+            SQL)->fetchColumn();
+        if ($inconsistent !== false || $inconsistentPermits !== false) {
+            throw new DurableException('corrupt_record');
+        }
+
+        $bindings = $pdo->query(<<<'SQL'
+            SELECT id,base_url,context_id,credential_ref,capacity,retained,environment
+            FROM vat_sdk_durable.bindings ORDER BY id LIMIT 10001
+            SQL)->fetchAll(PDO::FETCH_ASSOC);
+        $deadline = hrtime(true) + 10_000_000_000;
+        $remaining = 10_000;
+        if (count($bindings) > $remaining) {
+            throw new DurableException('migration_verification_limit');
+        }
+        foreach ($bindings as $row) {
+            if ($row['retained'] > $remaining || hrtime(true) >= $deadline) {
+                throw new DurableException('migration_verification_limit');
+            }
+            $binding = new Binding(
+                $row['base_url'],
+                $row['context_id'],
+                Environment::from($row['environment']),
+                $row['credential_ref'],
+                (int) $row['capacity'],
+            );
+            if ($binding->id !== $row['id']) {
+                throw new DurableException('corrupt_record');
+            }
+            $ids = self::sql($pdo, <<<'SQL'
+                SELECT id FROM vat_sdk_durable.jobs WHERE binding_id=? ORDER BY id LIMIT ?::int
+                SQL, [$binding->id, $remaining + 1])->fetchAll(PDO::FETCH_COLUMN);
+            if (count($ids) !== $row['retained']) {
+                throw new DurableException('corrupt_record');
+            }
+            $remaining -= count($ids);
+            foreach ($ids as $id) {
+                if (hrtime(true) >= $deadline) {
+                    throw new DurableException('migration_verification_limit');
+                }
+                $job = self::job($pdo, $binding, [$id]);
+                if ($job === false) {
+                    throw new DurableException('corrupt_record');
+                }
+                $intent = self::verifyRetained($pdo, $binding, $job)
+                    ?? throw new DurableException('corrupt_record');
+                if (
+                    $intent->saleJobId !== null && $job['family_id'] !== self::originalFamily($pdo, $binding, $intent)
+                ) {
+                    throw new DurableException('corrupt_record');
+                }
+            }
         }
     }
 
@@ -262,7 +340,9 @@ final class PostgresStorage implements Storage
         ];
         $select = <<<'SQL'
             SELECT id, event_type, sale_job_id, family_id, dispatch_high_water::text,
-                source_profile_id::text, order_ref, line_ref, event_ref
+                source_profile_id::text, order_ref, line_ref, event_ref,
+                identity_sha256=vat_sdk_durable.series_identity_digest(
+                    binding_id,id,registration_sha256,event_type,sale_job_id,family_id) AS identity_verified
             FROM vat_sdk_durable.series
             WHERE binding_id = ? AND registration_sha256=vat_sdk_durable.registration_digest(?,?,?,?)
             FOR UPDATE
@@ -270,8 +350,11 @@ final class PostgresStorage implements Storage
         $existing = self::sql($pdo, $select, $key)->fetch(PDO::FETCH_ASSOC);
         if ($existing !== false) {
             if (
-                [$existing['source_profile_id'], $existing['order_ref'], $existing['line_ref'], $existing['event_ref']]
-                !== array_slice($key, 1)
+                !$existing['identity_verified']
+                || [
+                    $existing['source_profile_id'], $existing['order_ref'],
+                    $existing['line_ref'], $existing['event_ref'],
+                ] !== array_slice($key, 1)
             ) {
                 throw new DurableException('corrupt_record');
             }
@@ -283,8 +366,12 @@ final class PostgresStorage implements Storage
         $inserted = self::sql($pdo, <<<'SQL'
             INSERT INTO vat_sdk_durable.series (
                 binding_id, source_profile_id, order_ref, line_ref, event_ref, id, event_type, sale_job_id, family_id,
-                registration_sha256
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, vat_sdk_durable.registration_digest(?,?,?,?))
+                registration_sha256, identity_sha256
+            ) SELECT p.*, vat_sdk_durable.series_identity_digest(
+                p.binding_id,p.id,p.registration_sha256,p.event_type,p.sale_job_id,p.family_id)
+              FROM (SELECT ?::text AS binding_id, ?::bigint, ?::text, ?::text, ?::text, ?::uuid AS id,
+                  ?::text AS event_type, ?::uuid AS sale_job_id, ?::uuid AS family_id,
+                  vat_sdk_durable.registration_digest(?,?,?,?) AS registration_sha256) p
             ON CONFLICT (binding_id, source_profile_id, order_ref, line_ref, event_ref) DO NOTHING
             SQL, [...$key, $id, $intent->eventType, $intent->saleJobId, $family, ...array_slice($key, 1)]);
         if ($inserted->rowCount() === 1 && $intent->saleJobId === null) {
@@ -349,8 +436,11 @@ final class PostgresStorage implements Storage
                    s.sale_job_id, s.family_id, s.id AS series_id, s.dispatch_high_water::text,
                    EXISTS (SELECT FROM vat_sdk_durable.receipts r WHERE (r.binding_id,r.job_id)=(j.binding_id,j.id))
                        AS receipt_retained,
-                   s.registration_sha256=vat_sdk_durable.registration_digest(
-                       s.source_profile_id::text,s.order_ref,s.line_ref,s.event_ref) AS registration_verified
+                   (s.registration_sha256=vat_sdk_durable.registration_digest(
+                       s.source_profile_id::text,s.order_ref,s.line_ref,s.event_ref)
+                    AND s.identity_sha256=vat_sdk_durable.series_identity_digest(
+                       s.binding_id,s.id,s.registration_sha256,s.event_type,s.sale_job_id,s.family_id))
+                       AS registration_verified
             FROM vat_sdk_durable.jobs j JOIN vat_sdk_durable.series s
                 ON s.binding_id = j.binding_id AND s.id = j.series_id
             WHERE j.binding_id = ? AND
@@ -408,7 +498,7 @@ final class PostgresStorage implements Storage
         #[SensitiveParameter] PDO $pdo,
         #[SensitiveParameter] Binding $binding,
         #[SensitiveParameter] array $job,
-    ): void {
+    ): ?SupplyIntent {
         if (!$job['registration_verified']) {
             throw new DurableException('corrupt_record');
         }
@@ -419,6 +509,7 @@ final class PostgresStorage implements Storage
         if ($intent === null || $job['effective_state'] === 'delivered' || $job['receipt_retained']) {
             PostgresWorkerStore::readReceipt($pdo, $binding, $job, $intent);
         }
+        return $intent;
     }
 
     /**
