@@ -121,3 +121,20 @@ function verifyPersisted(PDO $pdo, string $jobId, \VatEngine\Durable\Binding $bi
         'exact persisted body and digests',
     );
 }
+
+function stopSelf(string $marker): void
+{
+    file_put_contents($marker . '.tmp', (string) getmypid());
+    rename($marker . '.tmp', $marker);
+    signalProcess(getmypid(), 'STOP');
+}
+
+function signalProcess(int $pid, string $signal): void
+{
+    $process = proc_open(
+        ['/bin/sh', '-c', 'kill -s "$1" "$2"', 'fixture-signal', $signal, (string) $pid],
+        [1 => ['file', '/dev/null', 'w']],
+        $pipes,
+    );
+    check(is_resource($process) && proc_close($process) === 0, 'signal the isolated fixture process');
+}

@@ -45,13 +45,16 @@ server=$(start -c fsync=on)
 wait_for_server "$server"
 docker exec "$server" psql -d vat_php09_test -U postgres -Atc 'SHOW server_version'
 "$php_cmd" "$suite" normal "$fixtures" "$work/recovery.json"
+docker exec "$server" psql -d vat_php09_test -U postgres -q -c 'CREATE DATABASE vat_php10_worker'
+"$php_cmd" "$root/tests/durable/worker.php" "$fixtures" "$work/worker"
 
 # Stop the disposable postmaster abruptly without a clean checkpoint and reopen the same storage.
 docker kill --signal KILL "$server" >/dev/null
- "$php_cmd" "$suite" unavailable "$fixtures"
+"$php_cmd" "$suite" unavailable "$fixtures"
 docker start "$server" >/dev/null
 wait_for_server "$server"
 "$php_cmd" "$suite" after-crash "$fixtures" "$work/recovery.json"
+"$php_cmd" "$root/tests/durable/worker.php" "$fixtures" "$work/worker" after-crash
 
 unsafe_server=$(start -c fsync=off)
 wait_for_server "$unsafe_server"

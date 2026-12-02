@@ -1,4 +1,4 @@
-name: Durable PostgreSQL admission
+name: Durable PostgreSQL qualification
 
 on:
   pull_request:
@@ -27,7 +27,7 @@ jobs:
           php-version: ${{ matrix.php }}
           coverage: none
           tools: none
-          extensions: pdo_pgsql, zip
+          extensions: curl, pdo_pgsql, zip
         env:
           fail-fast: true
       - run: bash scripts/install-composer.sh

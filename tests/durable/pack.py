@@ -49,7 +49,7 @@ def pack(name, work, composer, env):
     expected = {"composer.json", "LICENSE", "README.md"}
     expected.update(path.relative_to(source).as_posix() for path in (source / "src").glob("*.php"))
     if name == "durable-postgres":
-        expected.add("migrations/001.sql")
+        expected.update({"migrations/001.sql", "migrations/002.sql"})
     for entry in sorted(expected):
         path = source / entry
         if not path.is_file() or path.is_symlink():

@@ -1,0 +1,181 @@
+<?php
+
+declare(strict_types=1);
+
+namespace VatEngine\DurableQualification;
+
+use VatEngine\Durable\Outcome;
+use VatEngine\Durable\SupplyIntent;
+use VatEngine\Durable\Worker;
+
+// All signals target a child process owned by this disposable qualification.
+foreach (['after-grant', 'before-io', 'after-handoff'] as $phase) {
+    $binding = $enroll('paused-' . $phase);
+    $job = $storage->enqueue($binding, SupplyIntent::fromJson($vectors['sale']->inputBodyUtf8));
+    $plan($binding, $phase === 'after-handoff' ? $emptyReply(-1) : $receipt($vectors['sale']->responses->accepted));
+    $marker = "$directory/$phase.ready";
+    $config = "$directory/$phase.json";
+    file_put_contents($config, json_encode([
+        'phase' => $phase,
+        'base' => $base,
+        'context' => $binding->identity()['contextId'],
+        'reference' => $binding->credentialReference(),
+        'database' => $database,
+        'ca' => $directory . '/local.pem',
+        'execution' => get_object_vars($execution),
+        'marker' => $marker,
+    ], JSON_THROW_ON_ERROR), LOCK_EX);
+    $before = count($traffic());
+    $process = proc_open([PHP_BINARY, __DIR__ . '/worker-child.php', $config], [1 => STDOUT, 2 => STDERR], $pipes);
+    check(is_resource($process), 'spawn a worker process');
+    $pid = proc_get_status($process)['pid'];
+    $resumed = false;
+    try {
+        $limit = hrtime(true) + 2_500_000_000;
+        do {
+            $ready = $phase === 'after-handoff' ? count($traffic()) === $before + 1 : is_file($marker);
+            if ($ready) {
+                break;
+            }
+            usleep(2000);
+        } while (hrtime(true) < $limit);
+        check($ready, 'independent pause barrier ' . $phase);
+        if ($phase === 'after-handoff') {
+            signalProcess($pid, 'STOP');
+            // Let the actual native I/O and lease budgets expire on the continuously running host.
+            usleep(($execution->leaseMs + 200) * 1000);
+            check($commands->claim([$binding], $execution, null) === null, 'expired uncertain send is held');
+        } else {
+            // The original elapsed deadline advances while the PHP process is stopped.
+            usleep(($execution->invocationMs + 100) * 1000);
+        }
+        signalProcess($pid, 'CONT');
+        $resumed = true;
+        check(proc_close($process) === 0, 'isolated worker resumed and exited');
+        $expected = $phase === 'after-handoff' ? 1 : 0;
+        check(count($traffic()) === $before + $expected, 'expired original deadline prevented additional sends');
+        $settled = $state($job->jobId);
+        check($settled['permits'] === 1 && $settled['lease_owner'] === null, 'charged permit and released claim');
+        if ($phase === 'after-handoff') {
+            check($settled['worker_state'] === 'outcome_unknown', 'stalled handed-off request remains uncertain');
+        }
+    } finally {
+        if (!$resumed && is_resource($process)) {
+            proc_terminate($process, 9);
+            proc_close($process);
+        }
+    }
+}
+echo "SIGSTOP before consumption, before native I/O and after handoff preserved original deadlines\n";
+
+$binding = $enroll('renewal-commit-race');
+$renewedIntent = namedSale($rawSale, 'renewed-slot');
+$storage->enqueue($binding, $renewedIntent);
+$storage->enqueue($binding, namedSale($rawSale, 'second-slot'));
+$renewed = $commands->claim([$binding], $execution, null);
+$other = $commands->claim([$binding], $execution, null);
+check($renewed !== null && $other !== null, 'both store slots occupied');
+$storage->enqueue($binding, namedSale($rawSale, 'waiting-for-slot'));
+$pdo->prepare("UPDATE vat_sdk_durable.jobs SET lease_until=clock_timestamp()+interval '1500ms' WHERE id=?")
+    ->execute([$renewed->jobId]);
+$waitFor = static function (callable $condition, int $limitMs): bool {
+    $cutoff = hrtime(true) + $limitMs * 1_000_000;
+    do {
+        if ($condition()) {
+            return true;
+        }
+        usleep(1_000);
+    } while (hrtime(true) < $cutoff);
+    return false;
+};
+$concurrent = [];
+try {
+    foreach (['renew-pause', 'claim-probe'] as $phase) {
+        $marker = "$directory/$phase.ready";
+        $config = "$directory/$phase.json";
+        file_put_contents($config, json_encode([
+            'phase' => $phase,
+            'base' => $base,
+            'context' => $binding->identity()['contextId'],
+            'reference' => $binding->credentialReference(),
+            'database' => $database,
+            'execution' => get_object_vars($execution),
+            'marker' => $marker,
+            'intent' => $renewedIntent->canonicalBody(),
+            'claim' => [
+                'id' => $renewed->jobId, 'generation' => $renewed->generation, 'epoch' => $renewed->epoch,
+                'owner' => $renewed->owner, 'family' => $renewed->familyId,
+            ],
+        ], JSON_THROW_ON_ERROR));
+        $process = proc_open([PHP_BINARY, __DIR__ . '/worker-child.php', $config], [1 => STDOUT, 2 => STDERR], $pipes);
+        check(is_resource($process), 'spawn a renewal race participant');
+        $concurrent[$phase] = $process;
+        $markerWait = $phase === 'renew-pause' ? 1400 : 1500;
+        check($waitFor(static fn(): bool => is_file($marker), $markerWait), 'race participant ready ' . $phase);
+        if ($phase === 'renew-pause') {
+            $oldLease = $pdo->prepare('SELECT lease_until <= clock_timestamp() FROM vat_sdk_durable.jobs WHERE id=?');
+            check($waitFor(static function () use ($oldLease, $renewed): bool {
+                $oldLease->execute([$renewed->jobId]);
+                return $oldLease->fetchColumn() === true;
+            }, 1900), 'old committed lease expired before concurrent claim');
+        } else {
+            $waiting = $pdo->prepare("SELECT wait_event_type = 'Lock' FROM pg_stat_activity WHERE pid=?");
+            $childBackend = (int) file_get_contents($marker);
+            check($waitFor(static function () use ($waiting, $childBackend): bool {
+                $waiting->execute([$childBackend]);
+                return $waiting->fetchColumn() === true;
+            }, 450), 'claim is blocked on the shared transaction lock');
+        }
+    }
+    signalProcess(proc_get_status($concurrent['renew-pause'])['pid'], 'CONT');
+    foreach ($concurrent as $process) {
+        check(proc_close($process) === 0, 'renewal and claim resolved without deadlock');
+    }
+    $active = $pdo->query('SELECT count(*) FROM vat_sdk_durable.jobs WHERE lease_until > clock_timestamp()');
+    check((int) $active->fetchColumn() === 2, 'renewal did not over-admit shared slots');
+    $commands->finish($renewed, null, new Outcome('fixture_complete'), $execution, null);
+    $commands->finish($other, null, new Outcome('fixture_complete'), $execution, null);
+} finally {
+    foreach ($concurrent as $process) {
+        if (is_resource($process)) {
+            proc_terminate($process, 9);
+            proc_close($process);
+        }
+    }
+}
+echo "delayed renewal COMMIT and independent claim shared the active slot guard\n";
+
+$binding = $enroll('generation-fence');
+$storage->enqueue($binding, namedSale($rawSale, 'prior-generation'));
+$claim = $commands->claim([$binding], $execution, null);
+check($claim !== null, 'claim under original generation');
+$pdo->exec('UPDATE vat_sdk_durable.store SET generation=gen_random_uuid() WHERE singleton');
+check(!$commands->renew($claim, $execution), 'prior store generation cannot renew');
+check(!$commands->finish($claim, null, new Outcome('stale'), $execution, null), 'prior generation cannot complete');
+$expired->execute([$claim->jobId]);
+$fresh = $commands->claim([$binding], $execution, null);
+check($fresh !== null && $fresh->generation !== $claim->generation, 'fresh generation required');
+$commands->finish($fresh, null, new Outcome('fixture_complete'), $execution, null);
+
+$binding = $enroll('supervised-lifecycle');
+$storage->enqueue($binding, SupplyIntent::fromJson($vectors['sale']->inputBodyUtf8));
+$storage->enqueue($binding, namedSale($rawSale, 'must-remain-queued-after-stop'));
+$plan($binding, $receipt($vectors['sale']->responses->accepted));
+$before = count($traffic());
+$running = new Worker(
+    $commands,
+    [$binding],
+    static fn(): string => 'synthetic-key-one',
+    static fn(): bool => true,
+    $execution,
+    adapter: $adapter,
+    diagnostic: static function () use (&$running): void {
+        $running->stop(50);
+    },
+);
+$running->start();
+check(
+    $running->drained() && !$running->runOnce() && count($traffic()) === $before + 1,
+    'stop drains and prevents claims',
+);
+echo "store-generation fencing and supervised worker start, stop and drain verified\n";

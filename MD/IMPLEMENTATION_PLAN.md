@@ -2,7 +2,7 @@
 
 ## Status and source
 
-PHP-00 through PHP-07, including PHP-04W, are complete within their reviewed scopes. Direct PHP Gate A is accepted for the pinned CORE release scope. PHP-08 architecture is accepted. PHP-09 storage admission is under review and PHP-10 through PHP-12 are planned. Gate A covers the Direct client and Gate B covers optional durable delivery. Each gate has separate acceptance and release decisions.
+PHP-00 through PHP-07, including PHP-04W, are complete within their reviewed scopes. Direct PHP Gate A is accepted for the pinned CORE release scope. PHP-08 architecture and PHP-09 storage admission are accepted. PHP-10 worker execution is under review. PHP-11 and PHP-12 are planned. Gate A covers the Direct client and Gate B covers optional durable delivery. Each gate has separate acceptance and release decisions.
 
 The public CORE baseline is API 1.0.0, 55 operations on 51 paths and 14 logical SDK modules. The published OpenAPI was checked on 30 November 2026 against SHA-256 `d77c47d69b3bc81b1e169265e12b0d3304e8cef40865b2f0f90432242326e127`. Use the neutral bundle, policy, fixture bytes and standalone verification tooling from the accepted JavaScript source at `2e7765abd7c7acc9a70d558ba9fc7eeb2796d943`. Its durable v1 compatibility identity `55486627750498566b07bfb09941ffaea5772fe06657879ce6793c86f8d0502e` is separate. PHP verifies and accepts its own packages and hosted behavior. [Published OpenAPI](https://vat-engine.app/openapi.yaml) · [Approved bundle](https://github.com/VAT-Engine/sdk-js/tree/2e7765abd7c7acc9a70d558ba9fc7eeb2796d943/contract) · [JS plan and evidence](https://github.com/VAT-Engine/sdk-js/blob/2e7765abd7c7acc9a70d558ba9fc7eeb2796d943/MD/IMPLEMENTATION_PLAN.md)
 
@@ -130,13 +130,15 @@ Depends on PHP-08 ADRs. Implement isolated package and storage foundations, vers
 
 **Exit.** real PostgreSQL integration verifies capacity, conflicting same revision, restart, transaction rollback, local commit loss, dependency isolation and no POST during enqueue. Independent review covers migrations, lock order, archives and fixtures.
 
-**Implementation for review.** The opt-in [Durable package](../packages/durable/README.md) captures exact immutable intent. The [PostgreSQL adapter](../packages/durable-postgres/README.md) owns versioned admission, transactional deduplication and recovery. The [packed consumer suite](../tests/durable/run.sh) runs with a disposable PostgreSQL 18 primary.
+**Accepted on 2 December 2026.** [SDK #13](https://github.com/VAT-Engine/sdk-php/pull/13) was independently accepted at `6c6601e4117c8262dd7815c4517d3982bc610f25` and merged as `e5f864772f34b935b6d270d14ebfa44118e2be00` with the exact accepted tree `52a7ef85e69cc9b09259a2b08c15324d21a97681`. The Direct and PostgreSQL matrices and CodeQL passed on the merged revision. The PostgreSQL adapter owns versioned admission, transactional deduplication and recovery. [Direct CI](https://github.com/VAT-Engine/sdk-php/actions/runs/46897750629) · [PostgreSQL CI](https://github.com/VAT-Engine/sdk-php/actions/runs/46897750834) · [CodeQL](https://github.com/VAT-Engine/sdk-php/actions/runs/46897747783)
 
 ### PHP-10 · Worker, retries and dependencies
 
 Depends on PHP-09. Implement explicit start/drain, concurrency, renewable fenced leases, per-attempt context and credential verification, single-use reconciled dispatch permits, frozen wire bytes, persisted scheduling with one retry owner and bounded backoff. Preserve atomic validated receipts and linked refunds. Keep automatic ambiguous replay disabled by default and use reviewed synthetic policy for lost-response, duplicate and dependent-correction tests.
 
 **Exit.** PostgreSQL and HTTPS fault tests cover permit commit loss, stale ownership, crash, wrong context, receipt corruption, terminal versus transient retry, and independent-family progress. Independent review verifies budgets and zero unauthorized dispatch.
+
+**Implementation for review.** The packed consumer suite exercises durable workers against a disposable PostgreSQL 18 primary and a controlled local TLS peer using the installed Direct RC1. The checks include authoritative permit reconciliation, exact-byte replay with a synthetic policy, per-invocation credential rotation, receipt-bound correction sequencing and supervised lease fences. The [worker guide](../packages/durable-postgres/README.md#supervised-cli-worker) describes the supported profile. Hosted continuation, compatibility across adapter upgrades and full recovery qualification remain open.
 
 ### PHP-11 · Failure, upgrades and operations
 
