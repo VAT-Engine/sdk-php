@@ -48,6 +48,7 @@ docker exec "$server" psql -d vat_php09_test -U postgres -Atc 'SHOW server_versi
 
 # Stop the disposable postmaster abruptly without a clean checkpoint and reopen the same storage.
 docker kill --signal KILL "$server" >/dev/null
+ "$php_cmd" "$suite" unavailable "$fixtures"
 docker start "$server" >/dev/null
 wait_for_server "$server"
 "$php_cmd" "$suite" after-crash "$fixtures" "$work/recovery.json"

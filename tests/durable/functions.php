@@ -33,9 +33,10 @@ function rejects(string $reason, Closure $call): void
     throw new RuntimeException("accepted $reason");
 }
 
-function connect(string $driver = PDO::class): PDO
+function connect(string $driver = PDO::class, string $role = 'postgres', string $database = DB): PDO
 {
-    return new $driver(getenv('PHP09_DSN'), 'postgres', null, [
+    $dsn = str_replace('dbname=' . DB . ';', 'dbname=' . $database . ';', getenv('PHP09_DSN'));
+    return new $driver($dsn, $role, null, [
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_EMULATE_PREPARES => false,
     ]);
@@ -71,14 +72,10 @@ function collide(
     string $vector,
     ?string $anchor = null,
     ?string $event = null,
+    ?string $order = null,
 ): array {
-    $command = [PHP_BINARY, __DIR__ . '/qualify.php', 'contender', $fixture, $vector];
-    if ($anchor !== null) {
-        $command[] = $anchor;
-    }
-    if ($event !== null) {
-        $command[] = $event;
-    }
+    $changes = json_encode(compact('anchor', 'event', 'order'), JSON_THROW_ON_ERROR);
+    $command = [PHP_BINARY, __DIR__ . '/qualify.php', 'contender', $fixture, $vector, $changes];
     $process = proc_open($command, [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => STDERR], $pipes);
     check(is_resource($process), 'spawn local contender');
     try {
@@ -108,4 +105,19 @@ function collide(
     }
     check($exit === 0, 'contender exit');
     return $result;
+}
+
+/** Independently compare the stored request bytes and both admission digests. */
+function verifyPersisted(PDO $pdo, string $jobId, \VatEngine\Durable\Binding $binding, SupplyIntent $intent): void
+{
+    $query = $pdo->prepare(
+        "SELECT encode(body_bytes,'hex'), body_sha256, intent_sha256 FROM vat_sdk_durable.jobs "
+        . "WHERE binding_id = ? AND id = ?",
+    );
+    $query->execute([$binding->id, $jobId]);
+    $body = $intent->canonicalBody();
+    check(
+        $query->fetch(PDO::FETCH_NUM) === [bin2hex($body), hash('sha256', $body), $intent->digest($binding)],
+        'exact persisted body and digests',
+    );
 }

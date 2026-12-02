@@ -21,22 +21,28 @@ $vectors = array_column($fixture->vectors, null, 'id');
 $known = $fixture->bindings->{'merchant-a'};
 $binding = new Binding($known->baseUrl, $known->contextId, Environment::Operational, 'ref:local-a', 60);
 $bindingB = new Binding($known->baseUrl, 'ctx_' . str_repeat('b', 64), Environment::Operational, 'ref:local-b', 60);
-$storage = new PostgresStorage(connect(...), DB, STORE);
+$runtime = static fn(): PDO => connect(role: 'vat_php09_runtime');
+$storage = new PostgresStorage($runtime, DB, STORE);
+$migration = new PostgresStorage(static fn(): PDO => connect(role: 'vat_php09_migrator'), DB, STORE);
 $sale = SupplyIntent::fromJson($vectors['sale']->inputBodyUtf8);
 $rawSale = json_decode($vectors['sale']->inputBodyUtf8, false, 64, JSON_THROW_ON_ERROR);
 
 if ($argv[1] === 'contender') {
-    $tx = connect();
+    $tx = $runtime();
     $pid = $tx->query('SELECT pg_backend_pid()')->fetchColumn();
     $child = new PostgresStorage(static fn(): PDO => $tx, DB, STORE);
     echo $pid . "\n";
     flush();
     try {
         $body = json_decode($vectors[$argv[3]]->inputBodyUtf8, false, 64, JSON_THROW_ON_ERROR);
-        if (isset($argv[5])) {
-            $body->event->external_event_id = $argv[5];
+        $changes = json_decode($argv[4], false, 64, JSON_THROW_ON_ERROR);
+        if ($changes->event !== null) {
+            $body->event->external_event_id = $changes->event;
         }
-        $candidate = SupplyIntent::capture($body, $argv[4] ?? null);
+        if ($changes->order !== null) {
+            $body->event->external_order_id = $changes->order;
+        }
+        $candidate = SupplyIntent::capture($body, $changes->anchor);
         $result = $child->enqueue($binding, $candidate);
         echo json_encode([$result->jobId, $result->duplicate], JSON_THROW_ON_ERROR) . "\n";
     } catch (DurableException $error) {
@@ -45,10 +51,30 @@ if ($argv[1] === 'contender') {
     exit;
 }
 if ($argv[1] === 'unsafe-primary') {
-    rejects('unqualified_durability', $storage->migrate(...));
+    $unsafe = new PostgresStorage(connect(...), DB, STORE);
+    rejects('unqualified_durability', $unsafe->migrate(...));
     $absent = connect()->query("SELECT (to_regnamespace('vat_sdk_durable') IS NULL)::int")->fetchColumn();
     check($absent === 1, 'no unsafe bootstrap');
     echo "fsync=off refused before migration\n";
+    exit;
+}
+if ($argv[1] === 'unavailable') {
+    $candidate = namedSale($rawSale, 'warehouse-offline');
+    rejects('storage_failure', fn() => $storage->enqueue($binding, $candidate));
+    echo "stopped PostgreSQL returned no successful admission acknowledgement\n";
+    exit;
+}
+if ($argv[1] === 'relay-restart') {
+    $merchant = connect(role: 'vat_php09_runtime', database: 'vat_php09_merchant');
+    $row = $merchant->query("SELECT encode(intent,'hex'), job_id FROM public.outbox WHERE id = 'relay'")->fetch();
+    check($row['job_id'] === null, 'relay starts from independently committed pending intent');
+    $enrollment = new Binding($argv[3], 'ctx_' . str_repeat('d', 64), Environment::Operational, 'ref:relay', 10);
+    $result = $storage->enqueue($enrollment, SupplyIntent::fromJson(hex2bin($row['encode'])));
+    check($result->duplicate && !$result->provisional, 'fresh relay confirmed same durably committed job');
+    $acknowledge = $merchant->prepare("UPDATE public.outbox SET job_id = ? WHERE id = 'relay' AND job_id IS NULL");
+    $acknowledge->execute([$result->jobId]);
+    check($acknowledge->rowCount() === 1, 'merchant relay acknowledges once');
+    echo $result->jobId . "\n";
     exit;
 }
 if ($argv[1] === 'after-crash') {
@@ -62,6 +88,11 @@ if ($argv[1] === 'after-crash') {
     }
     $merchant = $pdo->query("SELECT count(*) FROM public.merchant_ledger WHERE id = 'committed'")->fetchColumn();
     check((int) $merchant === 1, 'merchant row survived with intent');
+    $offlineIntent = namedSale($rawSale, 'warehouse-offline');
+    $firstAdmission = $storage->enqueue($binding, $offlineIntent);
+    check(!$firstAdmission->duplicate, 'outage did not create an earlier job');
+    $same = $storage->enqueue($binding, $offlineIntent);
+    check($same->duplicate && $same->jobId === $firstAdmission->jobId, 'recovery admits one job');
     echo "crash-restart recovered authoritative job, merchant row and caller intent\n";
     exit;
 }
@@ -124,9 +155,24 @@ foreach ($fixture->referenceCases as $case) {
 }
 echo count($vectors) . " neutral intent vectors and $referenceCount reference field cases\n";
 
-$storage->migrate();
-$storage->migrate();
-$otherStore = new PostgresStorage(connect(...), DB, '02020202-0000-4000-8000-000000000001');
+$observer = connect();
+$observer->exec('CREATE ROLE vat_php09_migrator LOGIN NOSUPERUSER');
+$observer->exec('CREATE ROLE vat_php09_runtime LOGIN NOSUPERUSER');
+$observer->exec('GRANT CREATE ON DATABASE vat_php09_test TO vat_php09_migrator');
+$observer->exec('CREATE DATABASE vat_php09_merchant');
+$migration->migrate();
+$migration->migrate();
+$observer->exec('GRANT USAGE ON SCHEMA vat_sdk_durable TO vat_php09_runtime');
+$observer->exec('GRANT SELECT ON ALL TABLES IN SCHEMA vat_sdk_durable TO vat_php09_runtime');
+$observer->exec(
+    'GRANT INSERT, UPDATE ON vat_sdk_durable.bindings, vat_sdk_durable.sale_families, '
+    . 'vat_sdk_durable.series, vat_sdk_durable.jobs TO vat_php09_runtime',
+);
+$otherStore = new PostgresStorage(
+    static fn(): PDO => connect(role: 'vat_php09_migrator'),
+    DB,
+    '02020202-0000-4000-8000-000000000001',
+);
 rejects('unqualified_store', $otherStore->migrate(...));
 $storage->enroll($binding);
 $storage->enroll($binding);
@@ -143,8 +189,8 @@ rejects(
     fn() => new Binding($known->baseUrl, $known->contextId, Environment::Sandbox, 'ref:local-a', 60),
 );
 
-$observer = connect();
 $observer->exec('CREATE TABLE public.merchant_ledger (id text PRIMARY KEY)');
+$observer->exec('GRANT SELECT, INSERT ON public.merchant_ledger TO vat_php09_runtime');
 $first = $storage->enqueue($binding, $sale);
 $duplicate = $storage->enqueue($binding, SupplyIntent::fromJson($vectors['sale-padded']->inputBodyUtf8));
 check($duplicate->duplicate && $duplicate->jobId === $first->jobId, 'normalized repeat returns same job');
@@ -210,8 +256,15 @@ $retained = $observer->query('SELECT sum(retained) FROM vat_sdk_durable.bindings
 check(countRows($observer, 'jobs') === (int) $retained, 'capacity counter tracks jobs');
 echo "idempotency, exact bytea and bigint, immutable anchor and family, tenant isolation, capacity\n";
 
-$pdo = connect();
+$pdo = $runtime();
 $pdo->exec('SET synchronous_commit = off');
+$pdo->beginTransaction();
+$pdo->exec("SET LOCAL lock_timeout = '900ms'");
+$pdo->exec("SET LOCAL statement_timeout = '3s'");
+rejects('unqualified_durability', fn() => $storage->enqueueWithin($pdo, $binding, $sale));
+check($pdo->query('SHOW synchronous_commit')->fetchColumn() === 'off', 'async default preserved');
+$pdo->rollBack();
+$pdo->exec('SET synchronous_commit = on');
 callerTransaction($pdo);
 $pdo->exec('SET LOCAL synchronous_commit = off');
 $before = countRows($observer, 'jobs');
@@ -221,6 +274,7 @@ check($pdo->query('SHOW synchronous_commit')->fetchColumn() === 'off', 'caller G
 $pdo->rollBack();
 check(countRows($observer, 'jobs') === $before, 'no nonqualifying admission');
 
+$pdo->exec('SET synchronous_commit = off');
 $pdo->beginTransaction();
 $pdo->exec("SET LOCAL lock_timeout = '900ms'");
 $pdo->exec("SET LOCAL statement_timeout = '3s'");
@@ -264,7 +318,7 @@ $pdo->beginTransaction();
 rejects('unqualified_timeouts', fn() => $storage->enqueueWithin($pdo, $binding, $sale));
 $pdo->rollBack();
 
-$broken = connect(WithheldAcknowledgement::class);
+$broken = connect(WithheldAcknowledgement::class, 'vat_php09_runtime');
 callerTransaction($broken);
 $broken->fault = 'savepoint_release_ack';
 $uncertain = namedSale($rawSale, 'uncertain-savepoint');
@@ -273,7 +327,7 @@ $broken->rollBack();
 rejects('discarded_connection', fn() => $storage->enqueueWithin($broken, $binding, $sale));
 
 foreach (['commit_committed', 'commit_rolled_back', 'rollback_ack'] as $fault) {
-    $broken = connect(WithheldAcknowledgement::class);
+    $broken = connect(WithheldAcknowledgement::class, 'vat_php09_runtime');
     $broken->exec('SET synchronous_commit = off');
     $qualified = new PostgresStorage(static fn(): PDO => $broken, DB, STORE);
     $candidate = namedSale($rawSale, $fault);
@@ -293,6 +347,19 @@ foreach (['commit_committed', 'commit_rolled_back', 'rollback_ack'] as $fault) {
     $recovery[$fault] = $resolved->jobId;
 }
 
+// Recover from a caller's detected downgrade without treating a provisional result as durable.
+callerTransaction($pdo);
+$downgrade = namedSale($rawSale, 'caller-downgrade');
+$pending = $storage->enqueueWithin($pdo, $binding, $downgrade);
+$pdo->exec('SET LOCAL synchronous_commit = off');
+check($pending->provisional, 'caller retains responsibility after provisional return');
+check($pdo->query('SHOW synchronous_commit')->fetchColumn() === 'off', 'caller downgrade was effective');
+check($pdo->rollBack(), 'caller aborts after detecting nonqualifying commit settings');
+$reconciled = $storage->enqueue($binding, $downgrade);
+check(!$reconciled->duplicate && $reconciled->jobId !== $pending->jobId, 'reconcile after confirmed caller rollback');
+verifyPersisted($observer, $reconciled->jobId, $binding, $downgrade);
+echo "caller detected a post-provisional durability downgrade, rolled back and reconciled\n";
+
 $pdo->exec("SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY");
 $readOnly = new PostgresStorage(static fn(): PDO => $pdo, DB, STORE);
 rejects('unqualified_durability', fn() => $readOnly->enqueue($binding, $sale));
@@ -302,7 +369,7 @@ $observer->exec('ALTER TABLE vat_sdk_durable.store SET LOGGED');
 echo "caller commit and rollback, savepoints, actual synchronous_commit, three uncertain transaction outcomes\n";
 
 // Hold a new revision provisional until the independent writer is waiting.
-$owner = connect();
+$owner = $runtime();
 $race = json_decode($vectors['sale-independent']->inputBodyUtf8, false, 64, JSON_THROW_ON_ERROR);
 callerTransaction($owner);
 $winner = $storage->enqueueWithin($owner, $binding, SupplyIntent::capture($race));
@@ -324,5 +391,17 @@ rejects('corrupt_record', fn() => $storage->enqueue($binding, $sale));
 $correction->event->external_event_id = 'corrupt-anchor';
 rejects('corrupt_record', fn() => $storage->enqueue($binding, SupplyIntent::capture($correction, $first->jobId)));
 
+// The winner and contender have the same ordering key and revision but different immutable bytes.
+$conflictingOrder = 'concurrent-different-intents';
+$raceIntent = namedSale($rawSale, $conflictingOrder);
+$before = countRows($observer, 'jobs');
+callerTransaction($owner);
+$winner = $storage->enqueueWithin($owner, $binding, $raceIntent);
+$loser = collide($observer, $owner, $argv[2], 'same-revision-changed', order: $conflictingOrder);
+check($loser === ['revision_conflict'] && countRows($observer, 'jobs') === $before + 1, 'concurrent revision conflict');
+verifyPersisted($observer, $winner->jobId, $binding, $raceIntent);
+
+require __DIR__ . '/additional.php';
+
 file_put_contents($argv[3], json_encode($recovery, JSON_THROW_ON_ERROR));
-echo "observed independent PostgreSQL lock barriers for duplicate and competing correction\n";
+echo "observed PostgreSQL lock barriers for duplicates, competing corrections and different same-revision intents\n";

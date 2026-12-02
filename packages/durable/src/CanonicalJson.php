@@ -11,7 +11,7 @@ use stdClass;
 final class CanonicalJson
 {
     /** @return list<string> */
-    public static function numbers(#[SensitiveParameter] string $json): array
+    private static function numbers(#[SensitiveParameter] string $json): array
     {
         $tokens = [];
         for ($offset = 0, $length = strlen($json); $offset < $length; ++$offset) {
@@ -36,15 +36,33 @@ final class CanonicalJson
         return $tokens;
     }
 
-    /** @param ?list<string> $tokens */
-    public static function encode(#[SensitiveParameter] mixed $value, #[SensitiveParameter] ?array $tokens = null): string
+    public static function encode(#[SensitiveParameter] mixed $value): string
     {
         $index = 0;
-        $result = self::write($value, $tokens, $index);
-        if ($tokens !== null && $index !== count($tokens)) {
+        return self::write($value, null, $index);
+    }
+
+    /** @internal The CORE validator has already checked the shape and event object. */
+    public static function supplyBody(#[SensitiveParameter] stdClass $body, #[SensitiveParameter] string $input): string
+    {
+        $tokens = self::numbers($input);
+        $index = 0;
+        $members = [];
+        foreach ($body as $key => $value) {
+            if ($key === 'event') {
+                $event = self::members($value, $tokens, $index);
+                if (strlen($event['evidence'] ?? '') > 16384) {
+                    throw new DurableException('invalid_intent');
+                }
+                $members[$key] = self::object($event);
+            } else {
+                $members[$key] = self::write($value, $tokens, $index);
+            }
+        }
+        if ($index !== count($tokens)) {
             throw new DurableException('invalid_intent');
         }
-        return $result;
+        return self::object($members);
     }
 
     /** @param array<string|int, string> $members already encoded values */
@@ -74,14 +92,24 @@ final class CanonicalJson
             throw new DurableException('invalid_intent');
         }
         if ($value instanceof stdClass || is_array($value)) {
-            $members = [];
-            // Visit in original order to consume original numeric lexemes. Sort only after visiting.
-            foreach ($value as $key => $child) {
-                $members[$key] = self::write($child, $tokens, $index);
-            }
+            $members = self::members($value, $tokens, $index);
             return $value instanceof stdClass ? self::object($members) : '[' . implode(',', $members) . ']';
         }
         return self::scalar($value);
+    }
+
+    /** @param ?list<string> $tokens @return array<string|int, string> */
+    private static function members(
+        #[SensitiveParameter] stdClass|array $value,
+        #[SensitiveParameter] ?array $tokens,
+        int &$index,
+    ): array {
+        $members = [];
+        // Visit in original order to consume original numeric lexemes. Sort only after visiting.
+        foreach ($value as $key => $child) {
+            $members[$key] = self::write($child, $tokens, $index);
+        }
+        return $members;
     }
 
     private static function scalar(#[SensitiveParameter] mixed $value): string

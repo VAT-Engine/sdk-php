@@ -8,12 +8,15 @@ use SensitiveParameter;
 use stdClass;
 use VatEngine\Sdk\Internal\SupplyReferences;
 use VatEngine\Sdk\Wire\JsonDocument;
-use VatEngine\Sdk\Wire\WireCodec;
+use VatEngine\Sdk\Platform;
+use VatEngine\Sdk\Wire\SchemaValidator;
 
 final readonly class SupplyIntent
 {
     public const CONTRACT_SHA256 = '55486627750498566b07bfb09941ffaea5772fe06657879ce6793c86f8d0502e';
     public const MAX_BYTES = 65536;
+    // Bound the Direct encoder's intermediate Unicode escapes separately from the retained canonical body.
+    private const MAX_ENCODED_INPUT_BYTES = 6 * self::MAX_BYTES;
     private const UNRESOLVED = '00000000-0000-0000-0000-000000000000';
 
     private function __construct(
@@ -36,8 +39,8 @@ final readonly class SupplyIntent
     public static function capture(#[SensitiveParameter] array|stdClass $body, mixed $saleJobId = null): self
     {
         try {
-            $json = (new JsonDocument(self::MAX_BYTES, 64))->encode((object) $body, true);
-            return self::fromJson($json, $saleJobId);
+            $json = (new JsonDocument(self::MAX_ENCODED_INPUT_BYTES, 64))->encode((object) $body, true);
+            return self::prepare($json, $saleJobId);
         } catch (\Exception $error) {
             throw $error instanceof DurableException ? $error : new DurableException('invalid_intent');
         }
@@ -46,11 +49,20 @@ final readonly class SupplyIntent
     /** Preserve numeric tokens and distinguish omitted, null and false. */
     public static function fromJson(#[SensitiveParameter] mixed $json, mixed $saleJobId = null): self
     {
+        if (!is_string($json) || strlen($json) > self::MAX_BYTES) {
+            throw new DurableException('invalid_intent');
+        }
+        return self::prepare($json, $saleJobId);
+    }
+
+    private static function prepare(#[SensitiveParameter] string $json, mixed $saleJobId): self
+    {
         try {
+            Platform::assertSupported();
             if ($saleJobId !== null && (!is_string($saleJobId) || !self::isJobId($saleJobId))) {
                 throw new DurableException('invalid_intent');
             }
-            $body = (new JsonDocument(self::MAX_BYTES, 64))->decode($json);
+            $body = (new JsonDocument(self::MAX_ENCODED_INPUT_BYTES, 64))->decode($json);
             if (
                 !($body instanceof stdClass)
                 || property_exists($body, 'original_supply_event_id')
@@ -65,8 +77,7 @@ final readonly class SupplyIntent
                 $body->original_supply_event_id = self::UNRESOLVED;
             }
             $body = SupplyReferences::normalize($body);
-            $wire = new WireCodec(self::MAX_BYTES);
-            $wire->validateInput($body, 'POST /v1/supplies request');
+            (new SchemaValidator(false))->validate($body, 'POST /v1/supplies request');
             unset($body->original_supply_event_id);
             $event = $body->event;
             if (
@@ -79,12 +90,9 @@ final readonly class SupplyIntent
                 throw new DurableException('invalid_intent');
             }
 
-            $canonical = CanonicalJson::encode($body, CanonicalJson::numbers($json));
+            $canonical = CanonicalJson::supplyBody($body, $json);
             $remoteAnchorBytes = $saleJobId === null ? 0 : strlen(',"original_supply_event_id":"' . self::UNRESOLVED . '"');
-            if (
-                strlen($canonical) + $remoteAnchorBytes > self::MAX_BYTES
-                || (isset($event->evidence) && strlen((new JsonDocument(self::MAX_BYTES, 64))->encode($event->evidence)) > 16384)
-            ) {
+            if (strlen($canonical) + $remoteAnchorBytes > self::MAX_BYTES) {
                 throw new DurableException('invalid_intent');
             }
             $supplier = HistoricalCountry::isPresent($event->supplier_establishment_country ?? null);
