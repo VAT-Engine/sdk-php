@@ -1,0 +1,206 @@
+<?php
+
+declare(strict_types=1);
+
+namespace VatEngine\DurableQualification;
+
+use PDO;
+use VatEngine\Durable\Binding;
+use VatEngine\Durable\Claim;
+use VatEngine\Durable\Execution;
+use VatEngine\Durable\FrozenSupply;
+use VatEngine\Durable\Outcome;
+use VatEngine\Durable\SupplyIntent;
+use VatEngine\Durable\Worker;
+use VatEngine\DurablePostgres\PostgresStorage;
+use VatEngine\Sdk\Client\Environment;
+
+$sourceDb = 'vat_php11_restore_source';
+$targetDb = 'vat_php11_restored';
+$recoveryExecution = new Execution(permitReconcileMs: 12_000);
+$pdo->exec('CREATE DATABASE vat_php11_restore_source');
+$sourceObserver = connect(database: $sourceDb);
+$sourceObserver->exec('GRANT CREATE ON DATABASE vat_php11_restore_source TO vat_php09_migrator');
+(new PostgresStorage(
+    static fn(): PDO => connect(role: 'vat_php09_migrator', database: $sourceDb),
+    $sourceDb,
+    STORE,
+))->migrate();
+$sourceObserver->exec('GRANT USAGE ON SCHEMA vat_sdk_durable TO vat_php09_runtime');
+$sourceObserver->exec('GRANT SELECT ON ALL TABLES IN SCHEMA vat_sdk_durable TO vat_php09_runtime');
+$sourceObserver->exec(<<<'SQL'
+    GRANT INSERT, UPDATE ON vat_sdk_durable.bindings, vat_sdk_durable.sale_families, vat_sdk_durable.series,
+        vat_sdk_durable.jobs, vat_sdk_durable.worker_configuration, vat_sdk_durable.dispatch_attempts,
+        vat_sdk_durable.receipts TO vat_php09_runtime
+    SQL);
+$sourceObserver->exec('GRANT INSERT ON vat_sdk_durable.operator_actions TO vat_php11_operator');
+$sourceObserver->exec('GRANT UPDATE ON vat_sdk_durable.store TO vat_php11_operator');
+$context = 'ctx_' . hash('sha256', 'backup-restore-merchant');
+$enrollment = new Binding($base, $context, Environment::Operational, 'ref:restore-fixture', 20);
+$recoveredIntent = SupplyIntent::fromJson($vectors['sale']->inputBodyUtf8);
+$source = new PostgresStorage(
+    static fn(): PDO => connect(role: 'vat_php09_runtime', database: $sourceDb),
+    $sourceDb,
+    STORE,
+);
+$source->enroll($enrollment);
+$sale = $source->enqueue($enrollment, $recoveredIntent);
+$refund = $source->enqueue($enrollment, SupplyIntent::fromJson($vectors['refund']->inputBodyUtf8, $sale->jobId));
+$unproved = $source->enqueue($enrollment, namedSale($rawSale, 'remote-absence-unestablished'));
+$heldEnrollment = new Binding(
+    $base,
+    'ctx_' . hash('sha256', 'backup-restore-held-binding'),
+    Environment::Operational,
+    'ref:restore-held-fixture',
+    20,
+);
+$source->enroll($heldEnrollment);
+$heldJob = $source->enqueue($heldEnrollment, $recoveredIntent);
+$sourceObserver->prepare("UPDATE vat_sdk_durable.jobs SET body_bytes=decode('7b7d','hex') WHERE id=?")
+    ->execute([$heldJob->jobId]);
+$sourceOperations = (new PostgresStorage(
+    static fn(): PDO => connect(role: 'vat_php11_operator', database: $sourceDb),
+    $sourceDb,
+    STORE,
+))->operations($recoveryExecution);
+$sourceOperations->quarantine($heldEnrollment, $heldJob->jobId, $action());
+$stale = null;
+$oldAttempt = null;
+$fault = (object) [
+    'mode' => 'observe-commit',
+    'used' => false,
+    'afterCommit' => static function () use (
+        $sourceObserver,
+        $sale,
+        $enrollment,
+        $recoveredIntent,
+        $waitFor,
+        $directory,
+        &$stale,
+        &$oldAttempt,
+    ): void {
+        $statement = $sourceObserver->prepare(<<<'SQL'
+            SELECT g.generation, j.id, j.lease_owner, j.lease_epoch::text, s.family_id,
+                a.id AS attempt, a.request_sha256
+            FROM vat_sdk_durable.jobs j JOIN vat_sdk_durable.series s ON (s.binding_id,s.id)=(j.binding_id,j.series_id)
+            JOIN vat_sdk_durable.dispatch_attempts a ON (a.binding_id,a.job_id)=(j.binding_id,j.id)
+            CROSS JOIN vat_sdk_durable.store g WHERE j.id=? AND a.outcome='pending'
+            SQL);
+        $statement->execute([$sale->jobId]);
+        $row = $statement->fetch(PDO::FETCH_ASSOC);
+        check(is_array($row), 'independent observer sees the original committed permit');
+        $frozen = new FrozenSupply($enrollment, $recoveredIntent);
+        check($row['request_sha256'] === $frozen->digest, 'snapshot binds exact pending attempt');
+        $stale = new Claim(
+            $row['id'],
+            $row['generation'],
+            $row['lease_epoch'],
+            $row['lease_owner'],
+            $row['family_id'],
+            0,
+            $frozen
+        );
+        $oldAttempt = $row['attempt'];
+        file_put_contents($directory . '/backup-request', 'one retained pending permit');
+        check(
+            $waitFor(static fn(): bool => is_file($directory . '/backup-ready'), 10_000),
+            'application-owned PostgreSQL backup completed before any HTTP handoff',
+        );
+    },
+];
+$sampled = new PostgresStorage(static function () use ($sourceDb, $fault): PDO {
+    $connection = connect(PermitFault::class, role: 'vat_php09_runtime', database: $sourceDb);
+    $connection->fault = $fault;
+    return $connection;
+}, $sourceDb, STORE);
+$original = new Worker(
+    $sampled->workerStore(),
+    [$enrollment],
+    static fn(): string => 'synthetic-restore-original-key',
+    static fn(): bool => true,
+    $recoveryExecution,
+    adapter: $adapter,
+);
+$before = count($traffic());
+$plan($enrollment, [
+    ...$emptyReply(0), 'effect' => 'restore-sale', 'retainedReceipt' => $receipt($vectors['sale']->responses->accepted),
+]);
+check(
+    $original->runOnce() && $fault->used && $original->drained(),
+    'worker ceased after the post-backup remote effect',
+);
+check($stale instanceof Claim && is_string($oldAttempt) && count($traffic()) === $before + 1, 'one original dispatch');
+$original->stop(0);
+file_put_contents($directory . '/restore-request', 'source worker drained and fenced');
+check($waitFor(static fn(): bool => is_file($directory . '/restore-ready'), 18_000), 'restored isolated PostgreSQL');
+
+$destination = new PostgresStorage(
+    static fn(): PDO => connect(role: 'vat_php09_runtime', database: $targetDb),
+    $targetDb,
+    STORE,
+);
+$targetObserver = connect(database: $targetDb);
+$operations = (new PostgresStorage(
+    static fn(): PDO => connect(role: 'vat_php11_operator', database: $targetDb),
+    $targetDb,
+    STORE,
+))->operations($recoveryExecution);
+$priorGeneration = $targetObserver->query('SELECT generation FROM vat_sdk_durable.store')->fetchColumn();
+check($priorGeneration === $stale->generation, 'restored backup initially retains old generation');
+$recovery = $action();
+$operations->beginRecovery($recovery);
+$currentGeneration = $targetObserver->query('SELECT generation FROM vat_sdk_durable.store')->fetchColumn();
+check($currentGeneration !== $priorGeneration, 'recovery set a fresh generation');
+$targetCommands = $destination->workerStore();
+check(!$targetCommands->renew($stale, $recoveryExecution), 'stale owner cannot renew');
+check(
+    !$targetCommands->finish($stale, $oldAttempt, new Outcome('stale'), $recoveryExecution, null),
+    'stale completion',
+);
+check($targetCommands->reconcileDispatch($stale, $oldAttempt, $recoveryExecution, 1000) === null, 'stale permit');
+check($targetCommands->claim([$enrollment], $recoveryExecution, null) === null, 'recovery prevents new claims');
+rejects('admission_held', fn() => $destination->enqueue($enrollment, $recoveredIntent));
+rejects('operation_conflict', fn() => $operations->completeRecovery($recovery->id, $action()));
+
+$saved = json_decode(file_get_contents($directory . '/restore-sale.receipt'), true, flags: JSON_THROW_ON_ERROR);
+$data = json_decode($saved['body'], false, 64, JSON_THROW_ON_ERROR);
+$confirmed = (object) [
+    'id' => $data->id, 'httpStatus' => $saved['status'], 'result' => $data->result,
+    'sourceProfileId' => $data->source_profile_id, 'sourceId' => $data->source_id, 'revision' => $data->event_version,
+    'eventType' => $data->event_type, 'supplyDate' => $data->supply_date, 'provenance' => $data->provenance,
+];
+$review = $operations->recoveryCandidate($enrollment, $sale->jobId);
+check(
+    $review['attemptId'] === $oldAttempt && $review['requestSha256'] === $stale->frozen->digest,
+    'retained reference',
+);
+$accept = $action();
+$operations->reconcile($enrollment, $sale->jobId, $oldAttempt, $review['requestSha256'], $confirmed, $accept);
+$operations->reconcile($enrollment, $sale->jobId, $oldAttempt, $review['requestSha256'], $confirmed, $accept);
+check($operations->inspect($enrollment, $sale->jobId)['state'] === 'delivered', 'receipt bound after restore');
+check(count($traffic()) === $before + 1, 'reconciling independently observed acceptance never sent again');
+rejects('operation_conflict', fn() => $operations->reviewRestoredJob($enrollment, $refund->jobId, 'false', $action()));
+$operations->reviewRestoredJob($enrollment, $refund->jobId, true, $action());
+$operations->reviewRestoredJob($enrollment, $unproved->jobId, false, $action());
+$operations->reviewRestoredJob($heldEnrollment, $heldJob->jobId, false, $action());
+$operations->completeRecovery($recovery->id, $action());
+check($operations->statistics($heldEnrollment)['admissionHeld'], 'binding integrity hold survives real restore');
+rejects('admission_held', fn() => $destination->enqueue($heldEnrollment, $recoveredIntent));
+$healthy = new Worker(
+    $destination->workerStore(),
+    [$enrollment],
+    static fn(): string => 'synthetic-restore-replacement-key',
+    static fn(): bool => true,
+    $recoveryExecution,
+    adapter: $adapter,
+);
+$plan($enrollment, [...$receipt($vectors['refund']->responses->accepted), 'effect' => 'restore-refund']);
+check($healthy->runOnce(), 'verified refund released after recovery');
+check(!$healthy->runOnce(), 'unproved job remains held');
+$history = array_slice($traffic(), $before);
+check(count($history) === 2, 'one sale and one correction from restore qualification');
+$data = json_decode($history[1]['body'], false, 64, JSON_THROW_ON_ERROR);
+check($data->original_supply_event_id === $confirmed->id, 'restored dependency uses independently observed UUID');
+check($operations->inspect($enrollment, $unproved->jobId)['uncertain'], 'unproved job retains uncertainty');
+echo "actual backup and restore fenced stale attempts and reconciled a post-snapshot sale before linked refund\n";
+echo 'restored request SHA-256 ' . $review['requestSha256'] . "\n";

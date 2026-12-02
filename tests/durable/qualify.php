@@ -386,10 +386,21 @@ $answer = collide($observer, $owner, $argv[2], 'refund', $winner->jobId, $correc
 check($answer === ['series_conflict'], 'different original sale family loses registration race');
 check($storage->enqueue($binding, $olderAnchor)->jobId === $locked->jobId, 'winner retained');
 
-$observer->exec("UPDATE vat_sdk_durable.jobs SET body_bytes = decode('7b7d', 'hex') WHERE id = '$first->jobId'");
-rejects('corrupt_record', fn() => $storage->enqueue($binding, $sale));
+$corruptBinding = new Binding(
+    $known->baseUrl,
+    'ctx_' . str_repeat('f', 64),
+    Environment::Operational,
+    'ref:corrupt',
+    10,
+);
+$storage->enroll($corruptBinding);
+$corrupt = $storage->enqueue($corruptBinding, $sale);
+$observer->prepare("UPDATE vat_sdk_durable.jobs SET body_bytes=decode('7b7d','hex') WHERE id=?")
+    ->execute([$corrupt->jobId]);
+rejects('corrupt_record', fn() => $storage->enqueue($corruptBinding, $sale));
 $correction->event->external_event_id = 'corrupt-anchor';
-rejects('corrupt_record', fn() => $storage->enqueue($binding, SupplyIntent::capture($correction, $first->jobId)));
+$corruptAnchor = SupplyIntent::capture($correction, $corrupt->jobId);
+rejects('admission_held', fn() => $storage->enqueue($corruptBinding, $corruptAnchor));
 
 // The winner and contender have the same ordering key and revision but different immutable bytes.
 $conflictingOrder = 'concurrent-different-intents';

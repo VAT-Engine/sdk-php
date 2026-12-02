@@ -10,6 +10,7 @@ use VatEngine\Durable\Claim;
 use VatEngine\Durable\Delivery;
 use VatEngine\Durable\Execution;
 use VatEngine\Durable\FrozenSupply;
+use VatEngine\Durable\OperatorAction;
 use VatEngine\Durable\SupplyIntent;
 use VatEngine\Durable\Worker;
 use VatEngine\DurablePostgres\PostgresStorage;
@@ -45,10 +46,13 @@ $fault = (object) [
     'mode' => match ($options['phase']) {
         'after-grant' => 'pause',
         'renew-pause' => 'renew-pause',
+        'quarantine-pause' => 'quarantine-pause',
         'resolver-exhaustion-send' => 'observe-commit',
         default => 'none',
     },
-    'used' => !in_array($options['phase'], ['after-grant', 'renew-pause', 'resolver-exhaustion-send'], true),
+    'used' => !in_array($options['phase'], [
+        'after-grant', 'renew-pause', 'quarantine-pause', 'resolver-exhaustion-send',
+    ], true),
     'marker' => $options['marker'],
 ];
 if ($options['phase'] === 'resolver-exhaustion-send') {
@@ -57,9 +61,10 @@ if ($options['phase'] === 'resolver-exhaustion-send') {
     $exhaustResolver();
 }
 $factory = static function () use ($fault, $options): PDO {
-    $pdo = connect(PermitFault::class, role: 'vat_php09_runtime', database: $options['database']);
+    $role = $options['phase'] === 'quarantine-pause' ? 'vat_php11_operator' : 'vat_php09_runtime';
+    $pdo = connect(PermitFault::class, role: $role, database: $options['database']);
     $pdo->fault = $fault;
-    if ($options['phase'] === 'claim-probe') {
+    if (in_array($options['phase'], ['claim-probe', 'hold-enqueue'], true)) {
         $marker = $options['marker'];
         file_put_contents($marker . '.tmp', $pdo->query('SELECT pg_backend_pid()')->fetchColumn());
         rename($marker . '.tmp', $marker);
@@ -68,6 +73,15 @@ $factory = static function () use ($fault, $options): PDO {
 };
 $store = new PostgresStorage($factory, $options['database'], STORE);
 $execution = new Execution(...$options['execution']);
+if ($options['phase'] === 'quarantine-pause') {
+    $store->operations($execution)->quarantine($binding, $options['jobId'], new OperatorAction(...$options['action']));
+    return;
+}
+if ($options['phase'] === 'hold-enqueue') {
+    $intent = SupplyIntent::fromJson($options['intent']);
+    rejects('admission_held', static fn() => $store->enqueue($binding, $intent));
+    return;
+}
 if ($options['phase'] === 'renew-pause') {
     $job = $options['claim'];
     $frozen = new FrozenSupply($binding, SupplyIntent::fromJson($options['intent']));

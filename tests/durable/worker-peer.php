@@ -12,7 +12,7 @@ if ($server === false) {
 echo stream_socket_get_name($server, false) . "\n";
 flush();
 
-while (($connection = @stream_socket_accept($server, 15)) !== false) {
+while (($connection = @stream_socket_accept($server, 60)) !== false) {
     stream_set_timeout($connection, 4);
     if (!@stream_socket_enable_crypto($connection, true, STREAM_CRYPTO_METHOD_TLS_SERVER)) {
         fclose($connection);
@@ -34,6 +34,8 @@ while (($connection = @stream_socket_accept($server, 15)) !== false) {
         'request' => trim($line),
         'body' => $bytes,
         'assertion' => $headers['x-vat-expected-context'] ?? null,
+        'media' => $headers['content-type'] ?? null,
+        'accept' => $headers['accept'] ?? null,
         'keyHash' => hash('sha256', $headers['x-api-key'] ?? ''),
     ], JSON_THROW_ON_ERROR) . "\n", FILE_APPEND | LOCK_EX);
     $plan = json_decode(file_get_contents($directory . '/plan.json'), true, flags: JSON_THROW_ON_ERROR);
@@ -48,6 +50,10 @@ while (($connection = @stream_socket_accept($server, 15)) !== false) {
             }
             $ledger[$reply['effect']] = $bytes;
             file_put_contents($ledgerPath, json_encode($ledger, JSON_THROW_ON_ERROR), LOCK_EX);
+            if (isset($reply['retainedReceipt'])) {
+                $retained = json_encode($reply['retainedReceipt'], JSON_THROW_ON_ERROR);
+                file_put_contents($directory . '/' . $reply['effect'] . '.receipt', $retained, LOCK_EX);
+            }
         } elseif (($ledger[$reply['duplicateOf']] ?? null) !== $bytes) {
             exit(3);
         }

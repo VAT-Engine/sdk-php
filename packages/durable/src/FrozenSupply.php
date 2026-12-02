@@ -9,6 +9,7 @@ use SensitiveParameter;
 /** @internal The only wire operation the delivery bridge can send. */
 final readonly class FrozenSupply
 {
+    public const CURRENT_FORMAT = 2;
     /** @var array<string, string> */
     public array $headers;
     public string $digest;
@@ -19,6 +20,7 @@ final readonly class FrozenSupply
         #[SensitiveParameter] public SupplyIntent $intent,
         ?string $originalSale = null,
         #[SensitiveParameter] ?string $retainedBytes = null,
+        public int $format = self::CURRENT_FORMAT,
     ) {
         $body = $intent->canonicalBody();
         if (($intent->saleJobId === null) !== ($originalSale === null)) {
@@ -31,6 +33,17 @@ final readonly class FrozenSupply
                 throw new DurableException('corrupt_record');
             }
             $body = substr_replace($body, ',"original_supply_event_id":"' . $originalSale . '"', $offset, 0);
+        }
+        // The v2 wire member order matches the CORE input shape with the Source Profile first.
+        // Both readers preserve exact nested bytes and decimal tokens from the retained intent.
+        if ($format === 2) {
+            $profile = strrpos($body, ',"source_profile_id":');
+            if ($profile === false) {
+                throw new DurableException('corrupt_record');
+            }
+            $body = '{' . substr($body, $profile + 1, -1) . ',' . substr($body, 1, $profile - 1) . '}';
+        } elseif ($format !== 1) {
+            throw new DurableException('unsupported_record');
         }
         if ($retainedBytes !== null && !hash_equals($body, $retainedBytes)) {
             throw new DurableException('corrupt_record');

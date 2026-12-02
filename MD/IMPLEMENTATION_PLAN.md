@@ -2,7 +2,7 @@
 
 ## Status and source
 
-PHP-00 through PHP-07, including PHP-04W, are complete within their reviewed scopes. Direct PHP Gate A is accepted for the pinned CORE release scope. PHP-08 architecture and PHP-09 storage admission are accepted. PHP-10 worker execution is under review. PHP-11 and PHP-12 are planned. Gate A covers the Direct client and Gate B covers optional durable delivery. Each gate has separate acceptance and release decisions.
+PHP-00 through PHP-10, including PHP-04W, are complete within their reviewed scopes. Direct PHP Gate A is accepted for the pinned CORE release scope. PHP-11 operations and recovery are under review. PHP-12 is planned. Gate A covers the Direct client and Gate B covers optional durable delivery. Each gate has separate acceptance and release decisions.
 
 The public CORE baseline is API 1.0.0, 55 operations on 51 paths and 14 logical SDK modules. The published OpenAPI was checked on 30 November 2026 against SHA-256 `d77c47d69b3bc81b1e169265e12b0d3304e8cef40865b2f0f90432242326e127`. Use the neutral bundle, policy, fixture bytes and standalone verification tooling from the accepted JavaScript source at `2e7765abd7c7acc9a70d558ba9fc7eeb2796d943`. Its durable v1 compatibility identity `55486627750498566b07bfb09941ffaea5772fe06657879ce6793c86f8d0502e` is separate. PHP verifies and accepts its own packages and hosted behavior. [Published OpenAPI](https://vat-engine.app/openapi.yaml) · [Approved bundle](https://github.com/VAT-Engine/sdk-js/tree/2e7765abd7c7acc9a70d558ba9fc7eeb2796d943/contract) · [JS plan and evidence](https://github.com/VAT-Engine/sdk-js/blob/2e7765abd7c7acc9a70d558ba9fc7eeb2796d943/MD/IMPLEMENTATION_PLAN.md)
 
@@ -138,13 +138,15 @@ Depends on PHP-09. Implement explicit start/drain, concurrency, renewable fenced
 
 **Exit.** PostgreSQL and HTTPS fault tests cover permit commit loss, stale ownership, crash, wrong context, receipt corruption, terminal versus transient retry, and independent-family progress. Independent review verifies budgets and zero unauthorized dispatch.
 
-**Implementation for review.** The packed consumer suite exercises durable workers against a disposable PostgreSQL 18 primary and a controlled local TLS peer using the installed Direct RC1. The checks include authoritative permit reconciliation, exact-byte replay with a synthetic policy, per-invocation credential rotation, receipt-bound correction sequencing and supervised lease fences. The [worker guide](../packages/durable-postgres/README.md#supervised-cli-worker) describes the supported profile. Hosted continuation, compatibility across adapter upgrades and full recovery qualification remain open.
+**Accepted on 2 December 2026.** [SDK #14](https://github.com/VAT-Engine/sdk-php/pull/14) was independently accepted at `8fc9fdfc6448b3240d88d7bbb64d50d9176ce0aa` and merged as `6b3dd0c4914a9ea43a685b333f18af5e8ffb5f86` with the exact accepted tree `ba08a7f6420088957f774bef3dddd9fe0d44383d`. All 19 merged-main checks passed. The acceptance covered resolver-budget retirement, late predecessors, known unconsumed permits and native transport admission before claims. [Direct CI](https://github.com/VAT-Engine/sdk-php/actions/runs/46910001338) · [PostgreSQL CI](https://github.com/VAT-Engine/sdk-php/actions/runs/46910001320) · [CodeQL](https://github.com/VAT-Engine/sdk-php/actions/runs/46910001378)
 
 ### PHP-11 · Failure, upgrades and operations
 
 Depends on PHP-10. Implement auditable attention/manual retry, bounded queue statistics and oldest age, integrity-bound compacted metadata, dedupe and receipt retention, quarantine and admission holds. Qualify A-to-B packed upgrade with exact frozen bytes and dependent refund, supported rollback/recovery, migration interruption and backup/restore with generation fencing. Keep destructive cleanup behind separate decisions.
 
 **Exit.** real PostgreSQL tests demonstrate corrupt-state isolation, retained uniqueness, stale-worker rejection, post-restore reconciliation and previous-package replay compatibility. Review exact archives, failure evidence, backup/recovery steps and unsupported modes independently.
+
+**Implementation for review.** The [operations guide](../packages/durable-postgres/README.md#operational-recovery-and-retention) and [PHP-11 qualification matrix](PHP_11_EVIDENCE.md) cover audited recovery, delivered-payload compaction, binding-scoped integrity holds, packed v2-to-v3 migration and restore reconciliation in a disposable application-owned PostgreSQL primary.
 
 ### PHP-12 · Gate B acceptance and release preparation
 

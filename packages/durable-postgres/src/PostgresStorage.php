@@ -11,6 +11,7 @@ use SensitiveParameter;
 use VatEngine\Durable\Binding;
 use VatEngine\Durable\DurableException;
 use VatEngine\Durable\Enqueued;
+use VatEngine\Durable\Execution;
 use VatEngine\Durable\Storage;
 use VatEngine\Durable\SupplyIntent;
 use VatEngine\Durable\WorkerStorage;
@@ -32,7 +33,7 @@ final class PostgresStorage implements Storage
         $this->transactions = new Transactions($connection, $expectedDatabase, $expectedStoreId);
     }
 
-    /** Explicit bootstrap and v1-to-v2 migration on the expected authoritative store. */
+    /** Explicit bootstrap and compatible migration on the expected authoritative store. */
     public function migrate(): void
     {
         $this->transactions->owned(function (PDO $pdo): void {
@@ -46,10 +47,24 @@ final class PostgresStorage implements Storage
                     INSERT INTO vat_sdk_durable.store (store_id, schema_version, contract_sha256) VALUES (?, 1, ?)
                     SQL, [$this->expectedStoreId, SupplyIntent::CONTRACT_SHA256]);
             }
-            $version = $pdo->query('SELECT schema_version FROM vat_sdk_durable.store WHERE singleton')->fetchColumn();
-            if ((int) $version === 1) {
+            Transactions::command($pdo, 'LOCK TABLE vat_sdk_durable.store IN ACCESS EXCLUSIVE MODE');
+            $version = (int) $pdo->query(<<<'SQL'
+                SELECT schema_version FROM vat_sdk_durable.store WHERE singleton
+                SQL)->fetchColumn();
+            if ($version === 1) {
                 $this->transactions->requireStore($pdo, 1);
                 self::migration($pdo, '002.sql');
+                $version = 2;
+            }
+            if ($version === 2) {
+                $this->transactions->requireStore($pdo, 2);
+                if (
+                    $pdo->query('SELECT 1 FROM vat_sdk_durable.jobs WHERE lease_until > clock_timestamp() LIMIT 1')
+                    ->fetchColumn() !== false
+                ) {
+                    throw new DurableException('workers_not_drained');
+                }
+                self::migration($pdo, '003.sql');
             }
             $this->transactions->requireStore($pdo);
         }, bootstrap: true);
@@ -68,9 +83,18 @@ final class PostgresStorage implements Storage
         return new PostgresWorkerStore($this->transactions);
     }
 
+    /** Bind operational commands to the same reviewed execution bounds as the workers. */
+    public function operations(Execution $execution = new Execution()): PostgresOperations
+    {
+        return new PostgresOperations($this->transactions, $execution);
+    }
+
     public function enroll(#[SensitiveParameter] Binding $binding): void
     {
         $this->transactions->owned(static function (PDO $pdo) use ($binding): void {
+            if (self::recovery($pdo) !== null) {
+                throw new DurableException('recovery_required');
+            }
             $identity = $binding->identity();
             self::sql($pdo, <<<'SQL'
                 INSERT INTO vat_sdk_durable.bindings
@@ -89,9 +113,10 @@ final class PostgresStorage implements Storage
         #[SensitiveParameter] Binding $binding,
         #[SensitiveParameter] SupplyIntent $intent,
     ): Enqueued {
-        return $this->transactions->owned(
-            static fn(PDO $pdo): Enqueued => self::admit($pdo, $binding, $intent, false),
+        $result = $this->transactions->owned(
+            static fn(PDO $pdo): Enqueued|DurableException => self::admit($pdo, $binding, $intent, false),
         );
+        return $result instanceof DurableException ? throw $result : $result;
     }
 
     /** The caller owns the outer transaction and must preserve local durability through COMMIT. */
@@ -100,10 +125,11 @@ final class PostgresStorage implements Storage
         #[SensitiveParameter] Binding $binding,
         #[SensitiveParameter] SupplyIntent $intent,
     ): Enqueued {
-        return $this->transactions->caller(
+        $result = $this->transactions->caller(
             $transaction,
-            static fn(PDO $pdo): Enqueued => self::admit($pdo, $binding, $intent, true),
+            static fn(PDO $pdo): Enqueued|DurableException => self::admit($pdo, $binding, $intent, true),
         );
+        return $result instanceof DurableException ? throw $result : $result;
     }
 
     private static function admit(
@@ -111,8 +137,31 @@ final class PostgresStorage implements Storage
         #[SensitiveParameter] Binding $binding,
         #[SensitiveParameter] SupplyIntent $intent,
         bool $provisional,
+    ): Enqueued|DurableException {
+        $retained = self::binding($pdo, $binding, admit: true);
+        $savepoint = 'vat_admit_' . bin2hex(random_bytes(12));
+        Transactions::command($pdo, 'SAVEPOINT ' . $savepoint);
+        try {
+            $result = self::admitLocked($pdo, $binding, $intent, $provisional, $retained);
+        } catch (DurableException $error) {
+            if (!in_array($error->reason, ['corrupt_record', 'unsupported_record', 'unverified_series'], true)) {
+                throw $error;
+            }
+            Transactions::command($pdo, 'ROLLBACK TO SAVEPOINT ' . $savepoint);
+            PostgresWorkerStore::hold($pdo, $binding);
+            $result = $error;
+        }
+        Transactions::command($pdo, 'RELEASE SAVEPOINT ' . $savepoint);
+        return $result;
+    }
+
+    private static function admitLocked(
+        #[SensitiveParameter] PDO $pdo,
+        #[SensitiveParameter] Binding $binding,
+        #[SensitiveParameter] SupplyIntent $intent,
+        bool $provisional,
+        int $retained,
     ): Enqueued {
-        $retained = self::binding($pdo, $binding);
         $series = self::series($pdo, $binding, $intent);
         $id = $series['id'];
         $family = $series['family_id'];
@@ -137,10 +186,7 @@ final class PostgresStorage implements Storage
         $digest = $intent->digest($binding);
         $existing = self::job($pdo, $binding, [$id, (string) $intent->revision]);
         if ($existing !== false) {
-            $retainedIntent = self::verifyJob($binding, $existing);
-            if ($existing['effective_state'] === 'delivered') {
-                PostgresWorkerStore::readReceipt($pdo, $binding, $existing, $retainedIntent);
-            }
+            self::verifyRetained($pdo, $binding, $existing);
             if (!hash_equals($existing['intent_sha256'], $digest)) {
                 throw new DurableException('revision_conflict');
             }
@@ -170,10 +216,13 @@ final class PostgresStorage implements Storage
     }
 
     /** @internal */
-    public static function binding(#[SensitiveParameter] PDO $pdo, #[SensitiveParameter] Binding $binding): int
-    {
+    public static function binding(
+        #[SensitiveParameter] PDO $pdo,
+        #[SensitiveParameter] Binding $binding,
+        bool $admit = false,
+    ): int {
         $row = self::sql($pdo, <<<'SQL'
-            SELECT base_url, context_id, environment, credential_ref, capacity, retained
+            SELECT base_url, context_id, environment, credential_ref, capacity, retained, admission_held
             FROM vat_sdk_durable.bindings WHERE id = ? FOR UPDATE
             SQL, [$binding->id])->fetch(PDO::FETCH_ASSOC);
         if ($row === false) {
@@ -188,7 +237,17 @@ final class PostgresStorage implements Storage
         ) {
             throw new DurableException('binding_conflict');
         }
+        if ($admit && ($row['admission_held'] || self::recovery($pdo) !== null)) {
+            throw new DurableException('admission_held');
+        }
         return (int) $row['retained'];
+    }
+
+    /** @internal */
+    public static function recovery(#[SensitiveParameter] PDO $pdo): ?string
+    {
+        $recovery = $pdo->query('SELECT recovery_id FROM vat_sdk_durable.store WHERE singleton')->fetchColumn();
+        return $recovery === false ? throw new DurableException('unqualified_store') : $recovery;
     }
 
     /** @return array<string, mixed> */
@@ -202,13 +261,20 @@ final class PostgresStorage implements Storage
             $intent->eventReference ?? '',
         ];
         $select = <<<'SQL'
-            SELECT id, event_type, sale_job_id, family_id, dispatch_high_water::text
+            SELECT id, event_type, sale_job_id, family_id, dispatch_high_water::text,
+                source_profile_id::text, order_ref, line_ref, event_ref
             FROM vat_sdk_durable.series
-            WHERE binding_id = ? AND source_profile_id = ? AND order_ref = ? AND line_ref = ? AND event_ref = ?
+            WHERE binding_id = ? AND registration_sha256=vat_sdk_durable.registration_digest(?,?,?,?)
             FOR UPDATE
             SQL;
         $existing = self::sql($pdo, $select, $key)->fetch(PDO::FETCH_ASSOC);
         if ($existing !== false) {
+            if (
+                [$existing['source_profile_id'], $existing['order_ref'], $existing['line_ref'], $existing['event_ref']]
+                !== array_slice($key, 1)
+            ) {
+                throw new DurableException('corrupt_record');
+            }
             return $existing;
         }
 
@@ -216,10 +282,11 @@ final class PostgresStorage implements Storage
         $family = $intent->saleJobId === null ? $id : self::originalFamily($pdo, $binding, $intent);
         $inserted = self::sql($pdo, <<<'SQL'
             INSERT INTO vat_sdk_durable.series (
-                binding_id, source_profile_id, order_ref, line_ref, event_ref, id, event_type, sale_job_id, family_id
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                binding_id, source_profile_id, order_ref, line_ref, event_ref, id, event_type, sale_job_id, family_id,
+                registration_sha256
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, vat_sdk_durable.registration_digest(?,?,?,?))
             ON CONFLICT (binding_id, source_profile_id, order_ref, line_ref, event_ref) DO NOTHING
-            SQL, [...$key, $id, $intent->eventType, $intent->saleJobId, $family]);
+            SQL, [...$key, $id, $intent->eventType, $intent->saleJobId, $family, ...array_slice($key, 1)]);
         if ($inserted->rowCount() === 1 && $intent->saleJobId === null) {
             self::sql($pdo, <<<'SQL'
                 INSERT INTO vat_sdk_durable.sale_families (binding_id, id) VALUES (?, ?)
@@ -241,13 +308,10 @@ final class PostgresStorage implements Storage
         if ($sale === false || $sale['event_type'] !== 'sale') {
             throw new DurableException('invalid_sale_anchor');
         }
-        $original = self::verifyJob($binding, $sale);
-        if ($sale['effective_state'] === 'delivered') {
-            PostgresWorkerStore::readReceipt($pdo, $binding, $sale, $original);
-        }
+        self::verifyRetained($pdo, $binding, $sale);
         if (
-            $original->sourceProfileId !== $intent->sourceProfileId || $original->currency !== $intent->currency
-            || $original->supplyKind !== $intent->supplyKind || $original->supplyDate > $intent->supplyDate
+            $sale['source_profile_id'] !== $intent->sourceProfileId || $sale['currency'] !== $intent->currency
+            || $sale['supply_kind'] !== $intent->supplyKind || $sale['supply_date'] > $intent->supplyDate
         ) {
             throw new DurableException('invalid_sale_anchor');
         }
@@ -271,14 +335,22 @@ final class PostgresStorage implements Storage
                    j.envelope_version, j.comparison_version, j.normalization_version, j.serializer_version,
                    j.wire_version, j.contract_sha256, j.intent_sha256, j.body_sha256,
                    pg_catalog.encode(j.body_bytes, 'hex') AS body_hex,
-                   pg_catalog.encode(j.frozen_bytes, 'hex') AS frozen_hex, j.frozen_sha256,
+                   pg_catalog.encode(j.frozen_bytes, 'hex') AS frozen_hex, j.frozen_sha256, j.frozen_format,
                    j.lease_owner, j.lease_epoch::text, j.preflight_epoch::text, j.uncertain,
-                   j.preflights, j.permits, j.retry_ordinal, j.continuation_digest,
+                   j.preflights, j.permits, j.retry_ordinal, j.continuation_digest, j.worker_reason,
+                   j.compacted_version, j.compacted_sha256, j.manual_only, j.manual_request_sha256, j.restore_review,
                    floor(extract(epoch FROM j.admitted_at) * 1000)::bigint AS admitted_ms,
                    floor(extract(epoch FROM j.lease_until) * 1000)::bigint AS lease_ms,
+                   floor(extract(epoch FROM j.due_at) * 1000)::bigint AS due_ms,
+                   floor(extract(epoch FROM j.manual_until) * 1000)::bigint AS manual_ms,
+                   floor(extract(epoch FROM j.first_permit_at) * 1000)::bigint AS first_permit_ms,
                    floor(extract(epoch FROM j.continuation_until) * 1000)::bigint AS continuation_ms,
                    s.source_profile_id::text, s.order_ref, s.line_ref, s.event_ref, s.event_type,
-                   s.sale_job_id, s.family_id, s.id AS series_id
+                   s.sale_job_id, s.family_id, s.id AS series_id, s.dispatch_high_water::text,
+                   EXISTS (SELECT FROM vat_sdk_durable.receipts r WHERE (r.binding_id,r.job_id)=(j.binding_id,j.id))
+                       AS receipt_retained,
+                   s.registration_sha256=vat_sdk_durable.registration_digest(
+                       s.source_profile_id::text,s.order_ref,s.line_ref,s.event_ref) AS registration_verified
             FROM vat_sdk_durable.jobs j JOIN vat_sdk_durable.series s
                 ON s.binding_id = j.binding_id AND s.id = j.series_id
             WHERE j.binding_id = ? AND
@@ -317,7 +389,8 @@ final class PostgresStorage implements Storage
             throw new DurableException('corrupt_record');
         }
         if (
-            $intent->canonicalBody() !== $body || !hash_equals($row['intent_sha256'], $intent->digest($binding))
+            !$row['registration_verified']
+            || $intent->canonicalBody() !== $body || !hash_equals($row['intent_sha256'], $intent->digest($binding))
             || $intent->sourceProfileId !== $row['source_profile_id'] || $intent->orderReference !== $row['order_ref']
             || $intent->lineReference !== $row['line_ref'] || ($intent->eventReference ?? '') !== $row['event_ref']
             || $intent->eventType !== $row['event_type'] || (string) $intent->revision !== $row['revision']
@@ -328,6 +401,24 @@ final class PostgresStorage implements Storage
             throw new DurableException('corrupt_record');
         }
         return $intent;
+    }
+
+    /** @internal Verify retained identities, including receipt evidence for delivered jobs. */
+    public static function verifyRetained(
+        #[SensitiveParameter] PDO $pdo,
+        #[SensitiveParameter] Binding $binding,
+        #[SensitiveParameter] array $job,
+    ): void {
+        if (!$job['registration_verified']) {
+            throw new DurableException('corrupt_record');
+        }
+        $intent = $job['compacted_version'] === null ? self::verifyJob($binding, $job) : null;
+        if ($intent !== null && $job['frozen_hex'] !== null) {
+            PostgresWorkerStore::frozen($pdo, $binding, $job);
+        }
+        if ($intent === null || $job['effective_state'] === 'delivered' || $job['receipt_retained']) {
+            PostgresWorkerStore::readReceipt($pdo, $binding, $job, $intent);
+        }
     }
 
     /**
