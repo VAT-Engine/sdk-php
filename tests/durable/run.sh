@@ -62,10 +62,13 @@ docker exec "$server" psql -d vat_php09_test -U postgres -Atc 'SHOW server_versi
 if (( gate_b )); then
   docker exec "$server" psql -X -v ON_ERROR_STOP=1 -U postgres -q -c \
     'CREATE ROLE vat_php12_writer LOGIN; CREATE ROLE vat_php12_migrator LOGIN; CREATE ROLE vat_php12_observer LOGIN;'
-  for duration in 75 200; do
-    docker exec "$server" psql -X -v ON_ERROR_STOP=1 -U postgres -q -c "CREATE DATABASE vat_php12_outage_$duration"
-    timeout --kill-after=5s 270s "$php_cmd" "$root/tests/durable/gate-b-outage.php" \
-      "$fixtures" "$work/outage-$duration" "$duration" > "$work/outage-$duration.log" 2>&1 &
+  for scenario in receipt 75 200; do
+    docker exec "$server" psql -X -v ON_ERROR_STOP=1 -U postgres -q -c "CREATE DATABASE vat_php12_outage_$scenario"
+    # Allow the outage plus default maximum backoff (300 s), invocation (30 s) and setup/drain margin.
+    allowance=45
+    [[ $scenario != receipt ]] && allowance=$((scenario + 350))
+    timeout --kill-after=5s "${allowance}s" "$php_cmd" "$root/tests/durable/gate-b-outage.php" \
+      "$fixtures" "$work/outage-$scenario" "$scenario" > "$work/outage-$scenario.log" 2>&1 &
     outage_pids+=("$!")
   done
   status=0
@@ -73,7 +76,7 @@ if (( gate_b )); then
     wait "$outage_pid" || status=1
   done
   outage_pids=()
-  for duration in 75 200; do cat "$work/outage-$duration.log"; done
+  for scenario in receipt 75 200; do cat "$work/outage-$scenario.log"; done
   exit "$status"
 fi
 "$php_cmd" "$suite" normal "$fixtures" "$work/recovery.json"

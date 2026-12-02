@@ -6,6 +6,7 @@ namespace VatEngine\DurableQualification;
 
 use PDO;
 use VatEngine\Durable\Binding;
+use VatEngine\Durable\Execution;
 use VatEngine\Durable\SupplyIntent;
 use VatEngine\Durable\Worker;
 use VatEngine\DurablePostgres\PostgresStorage;
@@ -16,8 +17,12 @@ require getenv('PHP09_AUTOLOAD');
 require __DIR__ . '/functions.php';
 
 [$script, $fixturePath, $directory, $seconds] = $argv;
-check(in_array($seconds, ['75', '200'], true), 'supported outage fixture');
+check(in_array($seconds, ['75', '200', 'receipt'], true), 'supported Gate B fixture');
 $duration = (int) $seconds;
+$execution = new Execution();
+$retryAfterSeconds = 30;
+$maxDelayMs = max($execution->backoffCapMs, $retryAfterSeconds * 1000);
+$idleSeconds = intdiv($maxDelayMs + $execution->invocationMs, 1000) + 10;
 $database = 'vat_php12_outage_' . $seconds;
 $fixture = json_decode(file_get_contents($fixturePath), flags: JSON_THROW_ON_ERROR);
 $vectors = array_column($fixture->vectors, null, 'id');
@@ -59,7 +64,7 @@ $certificate = proc_open([
 ], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $certificatePipes);
 check(is_resource($certificate) && proc_close($certificate) === 0, 'synthetic TLS certificate');
 $peer = proc_open(
-    [PHP_BINARY, __DIR__ . '/worker-peer.php', $directory],
+    [PHP_BINARY, __DIR__ . '/worker-peer.php', $directory, (string) $idleSeconds],
     [1 => ['pipe', 'w'], 2 => STDERR],
     $peerPipes,
 );
@@ -68,16 +73,24 @@ try {
     stream_set_timeout($peerPipes[1], 5);
     $address = trim((string) fgets($peerPipes[1]));
     check((bool) preg_match('/\A127\.0\.0\.1:[0-9]+\z/D', $address), 'verified loopback endpoint');
+    if ($seconds === 'receipt') {
+        require __DIR__ . '/ReceiptAcknowledgementFault.php';
+        require __DIR__ . '/gate-b-receipt-fault.php';
+        qualifyReceiptFault($queue, $observer, $execution, $address, $directory, $vectors);
+        return;
+    }
     $context = 'ctx_' . hash('sha256', 'packed-outage-' . $seconds);
     $binding = new Binding("https://$address/core", $context, Environment::Operational, 'ref:outage', 4);
     $queue->enroll($binding);
     $writePlan = static function (array $probe) use ($directory, $reply): void {
-        file_put_contents($directory . '/plan.json', json_encode([
+        $target = $directory . '/plan.json';
+        file_put_contents($target . '.tmp', json_encode([
             'probe' => $probe,
             'post' => ['status' => $reply->status, 'body' => $reply->bodyUtf8, 'effect' => 'recovered-sale'],
         ], JSON_THROW_ON_ERROR));
+        check(rename($target . '.tmp', $target), 'publish complete peer response plan');
     };
-    $writePlan(['status' => 503, 'body' => '{}', 'retryAfter' => '30']);
+    $writePlan(['status' => 503, 'body' => '{}', 'retryAfter' => (string) $retryAfterSeconds]);
     $start = hrtime(true);
     $checkout = $writer();
     callerTransaction($checkout);
@@ -96,6 +109,7 @@ try {
         [$binding],
         static fn(): string => 'synthetic-local-outage-key',
         static fn(): bool => true,
+        execution: $execution,
         adapter: new CurlAdapter($directory . '/local.pem'),
     );
     $read = $observer->prepare(<<<'SQL'
@@ -122,7 +136,7 @@ try {
             check(
                 $after['state'] === 'retry_scheduled' && $after['permits'] === 0
                     && $after['preflights'] === $failedProbes && $after['retry_ordinal'] === $failedProbes
-                    && $after['due_ms'] - $before['now_ms'] >= 30_000,
+                    && $after['due_ms'] - $before['now_ms'] >= $retryAfterSeconds * 1000,
                 '503 preserved Retry-After and charged one preflight without a POST permit',
             );
             $lastFloor = $after['due_ms'];
@@ -135,25 +149,29 @@ try {
         usleep(250_000);
     }
     $elapsedMs = intdiv(hrtime(true) - $start, 1_000_000);
-    $boundedProbes = intdiv($duration, 30) + 1;
+    $boundedProbes = intdiv($duration, $retryAfterSeconds) + 1;
     check($failedProbes >= 2 && $failedProbes <= $boundedProbes, 'bounded probes during the actual outage');
     check(countRows($observer, 'dispatch_attempts') === 0, 'no permit before recovery');
+    $pending = $observe();
+    check($pending['due_ms'] === $lastFloor, 'recovery retained the observed retry schedule');
+    $remainingMs = max(0, $pending['due_ms'] - $pending['now_ms']);
+    check($remainingMs <= $maxDelayMs, 'persisted schedule fits configured maximum backoff');
+    $recoveryDeadline = hrtime(true) + ($remainingMs + $execution->invocationMs + 2000) * 1_000_000;
     $writePlan(['status' => 200, 'body' => json_encode([
         'context_id' => $context, 'environment' => 'production', 'scopes' => ['full'],
     ], JSON_THROW_ON_ERROR)]);
-    $recoveryDeadline = hrtime(true) + 38_000_000_000;
-    do {
+    while (hrtime(true) < $recoveryDeadline) {
         $worker->runOnce();
         $row = $observe();
         if ($row['state'] === 'delivered') {
             break;
         }
         usleep(250_000);
-    } while (hrtime(true) < $recoveryDeadline);
+    }
     $worker->stop(0);
     check(
         $row['state'] === 'delivered' && $row['permits'] === 1 && $row['preflights'] === $failedProbes + 1
-            && $row['lease_owner'] === null && $worker->drained(),
+            && $row['lease_owner'] === null && $worker->drained() && hrtime(true) <= $recoveryDeadline,
         'execution recovered within the bound, then drained',
     );
     $traffic = array_map(
@@ -172,6 +190,7 @@ try {
     );
     echo json_encode([
         'scenario' => $seconds . '-second-outage', 'outageMs' => $elapsedMs, 'failedProbes' => $failedProbes,
+        'remainingScheduledMsAtRecovery' => $remainingMs,
         'gets' => $gets, 'posts' => $posts, 'effects' => count($effects), 'activeLeases' => 0,
     ], JSON_THROW_ON_ERROR) . "\n";
 } finally {
