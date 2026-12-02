@@ -7,8 +7,10 @@ namespace VatEngine\DurableQualification;
 use PDO;
 use VatEngine\Durable\Binding;
 use VatEngine\Durable\Claim;
+use VatEngine\Durable\Continuation;
 use VatEngine\Durable\Execution;
 use VatEngine\Durable\FrozenSupply;
+use VatEngine\Durable\ManualReplay;
 use VatEngine\Durable\Outcome;
 use VatEngine\Durable\SupplyIntent;
 use VatEngine\Durable\Worker;
@@ -44,8 +46,18 @@ $source = new PostgresStorage(
     STORE,
 );
 $source->enroll($enrollment);
+$sourceOperations = (new PostgresStorage(
+    static fn(): PDO => connect(role: 'vat_php11_operator', database: $sourceDb),
+    $sourceDb,
+    STORE,
+))->operations($recoveryExecution);
+check(
+    $sourceObserver->query('SELECT execution_digest FROM vat_sdk_durable.worker_configuration')->fetchColumn() === null,
+    'fresh queue has no stored worker configuration',
+);
 file_put_contents($directory . '/before-admission-backup-request', 'enrollment before any jobs');
 check($waitFor(static fn(): bool => is_file($directory . '/before-admission-backup-ready'), 10_000), 'early backup');
+$freshInventory = $sourceOperations->captureRecoveryInventory();
 $sale = $source->enqueue($enrollment, $recoveredIntent);
 $refund = $source->enqueue($enrollment, SupplyIntent::fromJson($vectors['refund']->inputBodyUtf8, $sale->jobId));
 $unproved = $source->enqueue($enrollment, namedSale($rawSale, 'remote-absence-unestablished'));
@@ -60,11 +72,6 @@ $source->enroll($heldEnrollment);
 $heldJob = $source->enqueue($heldEnrollment, $recoveredIntent);
 $sourceObserver->prepare("UPDATE vat_sdk_durable.jobs SET body_bytes=decode('7b7d','hex') WHERE id=?")
     ->execute([$heldJob->jobId]);
-$sourceOperations = (new PostgresStorage(
-    static fn(): PDO => connect(role: 'vat_php11_operator', database: $sourceDb),
-    $sourceDb,
-    STORE,
-))->operations($recoveryExecution);
 $sourceOperations->quarantine($heldEnrollment, $heldJob->jobId, $action());
 file_put_contents($directory . '/before-permit-backup-request', 'original admission before first permit');
 check($waitFor(static fn(): bool => is_file($directory . '/before-permit-backup-ready'), 10_000), 'job-only backup');
@@ -214,6 +221,47 @@ check(
 );
 echo "actual backup and restore fenced stale attempts and reconciled a post-snapshot sale before linked refund\n";
 echo 'restored request SHA-256 ' . $review['requestSha256'] . "\n";
+
+$freshOps = (new PostgresStorage(
+    static fn(): PDO => connect(role: 'vat_php11_operator', database: 'vat_php11_fresh_restore'),
+    'vat_php11_fresh_restore',
+    STORE,
+))->operations($recoveryExecution);
+$freshRecovery = $action();
+$freshOps->beginRecovery($freshRecovery);
+$freshOps->completeRecovery($freshRecovery->id, $action(), $freshInventory);
+check(
+    !$freshOps->statistics($enrollment)['dispatchPaused'],
+    'complete backup without prior worker configuration can resume',
+);
+
+$unresolvedOps = (new PostgresStorage(
+    static fn(): PDO => connect(role: 'vat_php11_operator', database: 'vat_php11_unresolved_restore'),
+    'vat_php11_unresolved_restore',
+    STORE,
+))->operations($recoveryExecution);
+$unresolvedAction = $action();
+$unresolvedOps->beginRecovery($unresolvedAction);
+foreach ([$sale, $refund, $unproved] as $pending) {
+    $unresolvedOps->reviewRestoredJob($enrollment, $pending->jobId, false, $action());
+}
+$unresolvedOps->reviewRestoredJob($heldEnrollment, $heldJob->jobId, false, $action());
+$unresolvedOps->completeRecovery($unresolvedAction->id, $action(), $fencedInventory);
+rejects('operation_conflict', fn() => $unresolvedOps->pause($enrollment, $sale->jobId, $action()));
+$unresolvedCandidate = $unresolvedOps->recoveryCandidate($enrollment, $sale->jobId);
+$unresolvedReplay = new ManualReplay(
+    new Continuation('fixture-restore-deny', $enrollment, 60_000),
+    $unresolvedCandidate['attemptId'],
+    $unresolvedCandidate['requestSha256'],
+    $unresolvedCandidate['grantedAtEpochMs'] + 60_000,
+    $unresolvedCandidate['candidateSha256'],
+);
+rejects('operation_conflict', fn() => $unresolvedOps->retry($enrollment, $sale->jobId, $action(), $unresolvedReplay));
+check(
+    $unresolvedOps->inspect($enrollment, $sale->jobId)['reason'] === 'recovery_unresolved'
+        && count($traffic()) === $before + 2,
+    'pause and manual retry left the unproved attempt reconciliation-only with zero additional POSTs',
+);
 
 $fencedRestores = [];
 foreach (['vat_php11_missing_job' => false, 'vat_php11_missing_permit' => true] as $partialDb => $keptAdmission) {

@@ -124,6 +124,34 @@ def install(source, work, direct, composer, env, version, schema_version):
     print(f"Installed exact Direct RC1 {RC1_SHA256} and both opt-in {version} ZIPs offline", flush=True)
 
 
+def reject_mixed_alpha_versions(work, direct, composer, env):
+    consumer = work / "mixed-alpha-consumer"
+    consumer.mkdir()
+    (consumer / "composer.json").write_text(json.dumps({
+        "require": {
+            "vat-engine/durable": "0.1.0-alpha.1",
+            "vat-engine/durable-postgres": "0.1.0-alpha.2",
+        },
+        "minimum-stability": "alpha",
+        "repositories": [
+            package_repository(direct, "0.1.0-RC1"),
+            package_repository(work / "previous" / "durable.zip", "0.1.0-alpha.1"),
+            package_repository(work / "durable.zip", "0.1.0-alpha.2"),
+            package_repository(work / "durable-postgres.zip", "0.1.0-alpha.2"),
+            {"packagist.org": False},
+        ],
+        "config": {"allow-plugins": False},
+    }))
+    result = subprocess.run(
+        [composer, "update", "--dry-run", "--no-plugins", "--no-scripts"],
+        cwd=consumer, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False,
+    )
+    expected = "requires vat-engine/durable ^0.1.0-alpha.2"
+    if result.returncode == 0 or expected not in result.stdout:
+        raise SystemExit("Composer did not reject the mixed alpha package versions:\n" + result.stdout)
+    print("Composer refused the alpha.2 PostgreSQL adapter with alpha.1 Durable", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("work", type=Path)
@@ -154,6 +182,7 @@ def main():
     old = work / "previous-source"
     previous_source(old)
     install(old, work / "previous", direct, composer, env, "0.1.0-alpha.1", 2)
+    reject_mixed_alpha_versions(work, direct, composer, env)
 
 
 if __name__ == "__main__":

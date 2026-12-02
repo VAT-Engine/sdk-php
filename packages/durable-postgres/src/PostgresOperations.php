@@ -127,7 +127,7 @@ final readonly class PostgresOperations
             }
             self::requireNoRecovery($pdo);
             self::mutable($pdo, $job);
-            if ($job['worker_reason'] === 'remote_rejected') {
+            if (in_array($job['worker_reason'], ['remote_rejected', 'recovery_unresolved'], true)) {
                 self::conflict();
             }
             PostgresStorage::verifyRetained($pdo, $binding, $job);
@@ -386,8 +386,9 @@ final readonly class PostgresOperations
      */
     public function captureRecoveryInventory(): string
     {
-        return $this->transactions->owned(static function (PDO $pdo): string {
+        return $this->transactions->owned(function (PDO $pdo): string {
             self::requireNoRecovery($pdo);
+            PostgresWorkerStore::guard($pdo, $this->execution);
             return self::recoveryInventory($pdo);
         }, exclusiveStore: true);
     }

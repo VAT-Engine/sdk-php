@@ -82,7 +82,9 @@ restore() {
   docker exec -i "$server" pg_restore -U postgres --exit-on-error --single-transaction --dbname="$db" < "$work/$dump.dump"
 }
 restore recovery vat_php11_restored
+restore recovery vat_php11_unresolved_restore
 restore before-admission vat_php11_missing_job
+restore before-admission vat_php11_fresh_restore
 restore before-permit vat_php11_missing_permit
 : > "$work/worker/restore-ready"
 if wait "$worker_pid"; then worker_status=0; else worker_status=$?; fi
