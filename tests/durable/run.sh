@@ -87,6 +87,12 @@ restore before-admission vat_php11_missing_job
 restore before-admission vat_php11_fresh_restore
 restore before-permit vat_php11_missing_permit
 : > "$work/worker/restore-ready"
+for schedule in stale current; do
+  wait_for_marker "$schedule-schedule-backup-request"
+  docker exec "$server" pg_dump -U postgres --format=custom vat_php11_restore_source > "$work/$schedule-schedule.dump"
+  restore "$schedule-schedule" "vat_php11_schedule_$schedule"
+  : > "$work/worker/$schedule-schedule-backup-ready"
+done
 if wait "$worker_pid"; then worker_status=0; else worker_status=$?; fi
 worker_pid=
 cat "$work/worker.log"

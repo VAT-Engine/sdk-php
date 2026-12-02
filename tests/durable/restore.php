@@ -8,6 +8,7 @@ use PDO;
 use VatEngine\Durable\Binding;
 use VatEngine\Durable\Claim;
 use VatEngine\Durable\Continuation;
+use VatEngine\Durable\Delivery;
 use VatEngine\Durable\Execution;
 use VatEngine\Durable\FrozenSupply;
 use VatEngine\Durable\ManualReplay;
@@ -310,5 +311,101 @@ foreach (['vat_php11_missing_job' => false, 'vat_php11_missing_permit' => true] 
     );
     $fencedRestores[$partialDb] = $partialRecovery->id;
 }
-file_put_contents($directory . '/fenced-restores.json', json_encode($fencedRestores, JSON_THROW_ON_ERROR));
 echo "actual backup restores missing the admission or charged permit remained fenced with zero additional POSTs\n";
+
+$scheduleBinding = new Binding(
+    $base,
+    'ctx_' . hash('sha256', 'retry-floor-restore'),
+    Environment::Operational,
+    'ref:retry-floor-restore',
+    20,
+);
+$source->enroll($scheduleBinding);
+$scheduled = $source->enqueue($scheduleBinding, $recoveredIntent);
+$sourceQueue = $source->workerStore();
+$scheduleClaim = $sourceQueue->claim([$scheduleBinding], $recoveryExecution, null);
+check($scheduleClaim instanceof Claim, 'claim for Retry-After fixture');
+check($sourceQueue->startPreflight($scheduleClaim, $recoveryExecution), 'charge preflight before stale snapshot');
+$observeSchedule = static function (PDO $conn) use ($scheduled): array {
+    $statement = $conn->prepare(<<<'SQL'
+        SELECT preflights, permits, retry_ordinal, due_at, due_at > clock_timestamp() AS scheduled
+        FROM vat_sdk_durable.jobs WHERE id=?
+        SQL);
+    $statement->execute([$scheduled->jobId]);
+    return $statement->fetch(PDO::FETCH_ASSOC);
+};
+$awaitScheduleBackup = static function (string $which) use ($directory, $waitFor): void {
+    file_put_contents("$directory/$which-schedule-backup-request", 'ready for scheduling snapshot');
+    check(
+        $waitFor(static fn(): bool => is_file("$directory/$which-schedule-backup-ready"), 10_000),
+        'actual scheduling backup and restore completed',
+    );
+};
+$beforeSchedule = $observeSchedule($sourceObserver);
+check($beforeSchedule['preflights'] === 1 && $beforeSchedule['permits'] === 0, 'independent preflight baseline');
+$awaitScheduleBackup('stale');
+file_put_contents($directory . '/plan.json', json_encode([
+    'probe' => ['status' => 429, 'body' => '{}', 'retryAfter' => '120'],
+    'post' => $emptyReply(409),
+], JSON_THROW_ON_ERROR));
+$requestsBefore = count($traffic(false));
+$sourceDelivery = new Delivery($scheduleClaim, 'synthetic-retry-floor-key', $adapter, $recoveryExecution);
+$outcome = $sourceDelivery->verify(hrtime(true) + $recoveryExecution->preflightMs * 1_000_000, static fn() => false);
+check($outcome?->retryDelayMs === 120_000 && !$outcome->uncertain, 'actual HTTPS preflight returned Retry-After');
+check($sourceQueue->finish($scheduleClaim, null, $outcome, $recoveryExecution, null), 'persist authoritative retry');
+$authoritativeSchedule = $observeSchedule($sourceObserver);
+check(
+    $authoritativeSchedule['preflights'] === 1 && $authoritativeSchedule['permits'] === 0
+        && $authoritativeSchedule['retry_ordinal'] === 1 && $authoritativeSchedule['scheduled']
+        && $authoritativeSchedule['due_at'] > $beforeSchedule['due_at'],
+    'the only missing execution history is scheduling, not a preflight charge or POST permit',
+);
+$scheduleInventory = $sourceOperations->captureRecoveryInventory();
+$awaitScheduleBackup('current');
+
+foreach (['stale' => $beforeSchedule, 'current' => $authoritativeSchedule] as $schedule => $expected) {
+    $database = 'vat_php11_schedule_' . $schedule;
+    $restoreQueue = new PostgresStorage(
+        static fn(): PDO => connect(role: 'vat_php09_runtime', database: $database),
+        $database,
+        STORE,
+    );
+    $restoreOps = (new PostgresStorage(
+        static fn(): PDO => connect(role: 'vat_php11_operator', database: $database),
+        $database,
+        STORE,
+    ))->operations($recoveryExecution);
+    $recoveryAction = $action();
+    $restoreOps->beginRecovery($recoveryAction);
+    foreach ([$sale, $refund, $unproved] as $pending) {
+        $restoreOps->reviewRestoredJob($enrollment, $pending->jobId, false, $action());
+    }
+    $restoreOps->reviewRestoredJob($heldEnrollment, $heldJob->jobId, false, $action());
+    $restoreOps->reviewRestoredJob($scheduleBinding, $scheduled->jobId, true, $action());
+    if ($schedule === 'stale') {
+        rejects('recovery_inventory_mismatch', fn() => $restoreOps->completeRecovery(
+            $recoveryAction->id,
+            $action(),
+            $scheduleInventory,
+        ));
+        $fencedRestores[$database] = $recoveryAction->id;
+    } else {
+        $restoreOps->completeRecovery($recoveryAction->id, $action(), $scheduleInventory);
+    }
+    $restoreWorker = new Worker(
+        $restoreQueue->workerStore(),
+        [$scheduleBinding],
+        static fn(): string => 'synthetic-restored-retry-floor-key',
+        static fn(): bool => true,
+        $recoveryExecution,
+        adapter: $adapter,
+    );
+    check(!$restoreWorker->runOnce(), 'restored worker cannot run before authoritative Retry-After');
+    check(
+        $observeSchedule(connect(database: $database)) === $expected
+            && count($traffic(false)) === $requestsBefore + 1 && count($traffic()) === $before + 2,
+        'only the authoritative source preflight reached the peer; no early permits or POSTs',
+    );
+}
+file_put_contents($directory . '/fenced-restores.json', json_encode($fencedRestores, JSON_THROW_ON_ERROR));
+echo "actual backup before Retry-After stayed fenced; matching retry floor reopened without premature dispatch\n";

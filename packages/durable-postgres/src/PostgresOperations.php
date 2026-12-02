@@ -506,7 +506,9 @@ final readonly class PostgresOperations
                 SELECT 3,binding_id,id::text,'',jsonb_build_array('job',binding_id,id,series_id,revision,state,
                     currency,supply_kind,to_char(supply_date,'YYYY-MM-DD'),extract(epoch FROM admitted_at),
                     intent_sha256,body_sha256,frozen_sha256,frozen_format,preflights,permits,
-                    extract(epoch FROM first_permit_at))
+                    extract(epoch FROM first_permit_at),
+                    CASE WHEN permits=0 THEN extract(epoch FROM due_at) END,
+                    CASE WHEN permits=0 THEN retry_ordinal END)
                 FROM vat_sdk_durable.jobs
                 UNION ALL
                 SELECT 4,binding_id,job_id::text,id,jsonb_build_array('permit',binding_id,job_id,id,
