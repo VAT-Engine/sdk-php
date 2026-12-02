@@ -1,6 +1,6 @@
 # ADR 0001 · PHP durable delivery
 
-**Status** · Proposed for independent PHP-08 review, 2026-12-02.
+**Status** · Independently accepted for PHP-08, including both P2 amendments. The approved tree `820899daa59e151f3aae1b8d1d1a4f3a640678dc` was integrated at `32a56bba1ebd81d2ee6b29449db4019b33a32ca2` and passed merged-main CI and CodeQL. [SDK #12](https://github.com/VAT-Engine/sdk-php/pull/12)
 
 ## Baseline and scope
 
@@ -110,7 +110,7 @@ Expose bounded queue observations including oldest pending age, unresolved and p
 
 The first pilot uses an independent merchant consumer with its own PostgreSQL 18 primary. Capture a synthetic sale and linked refund through the app's outbox. First qualify local lost acknowledgement, outage, restore and upgraded-reader scenarios using a controlled HTTPS peer. The later authorized CORE pilot observes accepted sale, exact duplicate receipt and linked refund with three positive POSTs and two effects, unchanged bytes and one UUID for the sale. Independent observation distinguishes client denials, server denial effects and valid downstream processing. Hosted approval must name the deployment, criteria, evidence and request bounds. No hosted pilot is authorized here.
 
-PHP-09 covers durable admission and transactions, PHP-10 execution and replay, PHP-11 operations and migration/restore, and PHP-12 deployment and independent acceptance. The review should confirm the PDO boundary, synchronous lease profile and compatibility limit before implementation. This ADR introduces neither a storage schema nor a worker.
+PHP-09 covers durable admission and transactions, PHP-10 execution and replay, PHP-11 operations and migration/restore, and PHP-12 deployment and independent acceptance. The PHP-08 approval covers the PDO boundary, synchronous lease profile and compatibility limit. Each subsequent implementation milestone requires its own runtime evidence.
 
 [js-storage]: https://github.com/VAT-Engine/sdk-js/blob/2e7765abd7c7acc9a70d558ba9fc7eeb2796d943/MD/decisions/0003-durable-delivery-storage.md
 [js-supply]: https://github.com/VAT-Engine/sdk-js/blob/2e7765abd7c7acc9a70d558ba9fc7eeb2796d943/MD/decisions/0004-durable-supply-intent-and-dispatch.md

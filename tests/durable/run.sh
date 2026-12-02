@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
+cd "$root"
+php_cmd=${PHP09_PHP:-php}
+work=$(mktemp -d "${PHP09_WORK_ROOT:-/tmp}/vat-php09.XXXXXXXX")
+server=
+unsafe_server=
+cleanup() {
+  if [[ -n "$server" ]]; then docker rm -fv "$server" >/dev/null; fi
+  if [[ -n "$unsafe_server" ]]; then docker rm -fv "$unsafe_server" >/dev/null; fi
+  rm -r -- "$work"
+}
+trap cleanup EXIT
+python3 -B tests/durable/pack.py "$work/pack" "$@"
+export PHP09_AUTOLOAD="$work/pack/consumer/vendor/autoload.php"
+
+image=postgres:18.7-alpine3.24@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+start() {
+  docker run -d --label vat-sdk-php09-disposable=yes --publish 127.0.0.1::5432 \
+    -e POSTGRES_DB=vat_php09_test -e POSTGRES_HOST_AUTH_METHOD=trust "$image" "$@"
+}
+endpoint() {
+  local instance=$1
+  local address
+  address=$(docker port "$instance" 5432/tcp)
+  export PHP09_DSN="pgsql:host=127.0.0.1;port=${address##*:};dbname=vat_php09_test;connect_timeout=2"
+}
+wait_for_server() {
+  local instance=$1
+  for ((probe=0; probe<100; probe++)); do
+    if docker exec "$instance" pg_isready -h 127.0.0.1 -U postgres -d vat_php09_test >/dev/null 2>&1; then
+      endpoint "$instance"
+      return
+    fi
+    sleep 0.1
+  done
+  echo 'Disposable PostgreSQL did not reach readiness' >&2
+  return 1
+}
+suite="$root/tests/durable/qualify.php"
+fixtures="$root/contract/durable/v1/cases.json"
+server=$(start -c fsync=on)
+wait_for_server "$server"
+docker exec "$server" psql -d vat_php09_test -U postgres -Atc 'SHOW server_version'
+"$php_cmd" "$suite" normal "$fixtures" "$work/recovery.json"
+
+# Stop the disposable postmaster abruptly without a clean checkpoint and reopen the same storage.
+docker kill --signal KILL "$server" >/dev/null
+ "$php_cmd" "$suite" unavailable "$fixtures"
+docker start "$server" >/dev/null
+wait_for_server "$server"
+"$php_cmd" "$suite" after-crash "$fixtures" "$work/recovery.json"
+
+unsafe_server=$(start -c fsync=off)
+wait_for_server "$unsafe_server"
+"$php_cmd" "$suite" unsafe-primary "$fixtures"

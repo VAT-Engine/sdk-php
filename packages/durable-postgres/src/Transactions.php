@@ -1,0 +1,212 @@
+<?php
+
+declare(strict_types=1);
+
+namespace VatEngine\DurablePostgres;
+
+use Closure;
+use PDO;
+use SensitiveParameter;
+use Throwable;
+use VatEngine\Durable\DurableException;
+use VatEngine\Durable\SupplyIntent;
+use WeakMap;
+
+/** @internal PDO qualification, durability and transaction ownership. */
+final class Transactions
+{
+    /** @var WeakMap<PDO, bool> */
+    private WeakMap $discarded;
+
+    /** @param Closure(): PDO $connection */
+    public function __construct(
+        #[SensitiveParameter] private readonly Closure $connection,
+        #[SensitiveParameter] private readonly string $database,
+        #[SensitiveParameter] private readonly string $storeId,
+    ) {
+        $this->discarded = new WeakMap();
+    }
+
+    /**
+     * @template Value
+     * @param Closure(PDO): Value $operation
+     * @return Value
+     */
+    public function owned(#[SensitiveParameter] Closure $operation, bool $bootstrap = false): mixed
+    {
+        try {
+            $pdo = ($this->connection)();
+            $this->requireConnection($pdo);
+            if ($pdo->inTransaction()) {
+                throw new DurableException('connection_in_transaction');
+            }
+        } catch (Throwable $error) {
+            throw self::sanitized($error);
+        }
+
+        try {
+            if (!$pdo->beginTransaction()) {
+                throw new DurableException('transaction_not_started');
+            }
+            self::command($pdo, 'SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
+            self::command($pdo, "SET LOCAL lock_timeout = '1s'");
+            self::command($pdo, "SET LOCAL statement_timeout = '5s'");
+            self::command($pdo, 'SET LOCAL synchronous_commit = local');
+            $this->requireDurability($pdo);
+            if (!$bootstrap) {
+                $this->requireStore($pdo);
+            }
+            $value = $operation($pdo);
+            $this->requireDurability($pdo);
+        } catch (Throwable $error) {
+            try {
+                if (!$pdo->inTransaction() || !$pdo->rollBack()) {
+                    throw new DurableException('rollback_unknown');
+                }
+            } catch (Throwable) {
+                $this->discarded[$pdo] = true;
+                throw new DurableException('rollback_unknown');
+            }
+            throw self::sanitized($error);
+        }
+
+        try {
+            if (!$pdo->commit()) {
+                throw new DurableException('commit_unknown');
+            }
+        } catch (Throwable) {
+            $this->discarded[$pdo] = true;
+            throw new DurableException('commit_unknown');
+        }
+        return $value;
+    }
+
+    /**
+     * @template Value
+     * @param Closure(PDO): Value $operation
+     * @return Value
+     */
+    public function caller(#[SensitiveParameter] PDO $pdo, #[SensitiveParameter] Closure $operation): mixed
+    {
+        $savepoint = 'vat_intent_' . bin2hex(random_bytes(12));
+        try {
+            $this->requireConnection($pdo);
+            if (!$pdo->inTransaction()) {
+                throw new DurableException('caller_transaction_required');
+            }
+        } catch (Throwable $error) {
+            throw self::sanitized($error);
+        }
+
+        try {
+            self::command($pdo, 'SAVEPOINT ' . $savepoint);
+        } catch (Throwable) {
+            $this->discarded[$pdo] = true;
+            throw new DurableException('caller_rollback_required');
+        }
+
+        try {
+            $this->requireDurability($pdo);
+            $this->requireStore($pdo);
+            $value = $operation($pdo);
+            $this->requireDurability($pdo);
+        } catch (Throwable $error) {
+            try {
+                self::command($pdo, 'ROLLBACK TO SAVEPOINT ' . $savepoint);
+                self::command($pdo, 'RELEASE SAVEPOINT ' . $savepoint);
+            } catch (Throwable) {
+                $this->discarded[$pdo] = true;
+                throw new DurableException('caller_rollback_required');
+            }
+            throw self::sanitized($error);
+        }
+
+        try {
+            self::command($pdo, 'RELEASE SAVEPOINT ' . $savepoint);
+        } catch (Throwable) {
+            $this->discarded[$pdo] = true;
+            throw new DurableException('caller_rollback_required');
+        }
+        return $value;
+    }
+
+    public function requireStore(#[SensitiveParameter] PDO $pdo): void
+    {
+        // Hold relation locks so concurrent DDL cannot replace logged relations after qualification.
+        self::command($pdo,
+            'LOCK TABLE vat_sdk_durable.store, vat_sdk_durable.bindings, vat_sdk_durable.sale_families, '
+            . 'vat_sdk_durable.series, vat_sdk_durable.jobs IN ACCESS SHARE MODE',
+        );
+        $logged = $pdo->query(<<<'SQL'
+            SELECT count(*)::text FROM pg_catalog.pg_class c
+            JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'vat_sdk_durable' AND c.relkind = 'r' AND c.relpersistence = 'p'
+              AND c.relname IN ('store', 'bindings', 'sale_families', 'series', 'jobs')
+            SQL)->fetchColumn();
+        $row = $pdo->query(
+            'SELECT store_id::text, schema_version::text, contract_sha256 FROM vat_sdk_durable.store WHERE singleton',
+        )->fetch(PDO::FETCH_ASSOC);
+        if (
+            $logged !== '5' || $row === false || $row['store_id'] !== $this->storeId
+            || $row['schema_version'] !== '1' || $row['contract_sha256'] !== SupplyIntent::CONTRACT_SHA256
+        ) {
+            throw new DurableException('unqualified_store');
+        }
+    }
+
+    private function requireConnection(#[SensitiveParameter] PDO $pdo): void
+    {
+        if (isset($this->discarded[$pdo])) {
+            throw new DurableException('discarded_connection');
+        }
+        if (
+            $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'pgsql'
+            || $pdo->getAttribute(PDO::ATTR_ERRMODE) !== PDO::ERRMODE_EXCEPTION
+            || $pdo->getAttribute(PDO::ATTR_EMULATE_PREPARES)
+            || $pdo->getAttribute(PDO::ATTR_PERSISTENT)
+        ) {
+            throw new DurableException('unqualified_connection');
+        }
+    }
+
+    private function requireDurability(#[SensitiveParameter] PDO $pdo): void
+    {
+        $check = $pdo->query(<<<'SQL'
+            SELECT pg_catalog.current_database() AS database,
+                   pg_catalog.current_setting('synchronous_commit') AS synchronous_commit,
+                   (pg_catalog.current_setting('server_version_num')::int BETWEEN 180000 AND 189999
+                    AND pg_catalog.current_setting('fsync') = 'on'
+                    AND pg_catalog.current_setting('transaction_isolation') = 'read committed'
+                    AND pg_catalog.current_setting('transaction_read_only') = 'off'
+                    AND pg_catalog.current_setting('server_encoding') = 'UTF8'
+                    AND pg_catalog.current_setting('client_encoding') = 'UTF8'
+                    AND NOT pg_catalog.pg_is_in_recovery())::int AS qualified,
+                   (SELECT setting::int FROM pg_catalog.pg_settings WHERE name = 'lock_timeout') AS lock_ms,
+                   (SELECT setting::int FROM pg_catalog.pg_settings WHERE name = 'statement_timeout') AS statement_ms
+            SQL)->fetch(PDO::FETCH_ASSOC);
+
+        if (
+            $check === false || $check['database'] !== $this->database || (int) $check['qualified'] !== 1
+            || !in_array($check['synchronous_commit'], ['local', 'on', 'remote_write', 'remote_apply'], true)
+        ) {
+            throw new DurableException('unqualified_durability');
+        }
+        $lock = (int) $check['lock_ms'];
+        $statement = (int) $check['statement_ms'];
+        if ($lock <= 0 || $lock > 1000 || $statement <= $lock || $statement > 5000) {
+            throw new DurableException('unqualified_timeouts');
+        }
+    }
+
+    private static function command(#[SensitiveParameter] PDO $pdo, string $sql): void
+    {
+        if ($pdo->exec($sql) === false) {
+            throw new DurableException('storage_failure');
+        }
+    }
+
+    private static function sanitized(#[SensitiveParameter] Throwable $error): DurableException
+    {
+        return $error instanceof DurableException ? $error : new DurableException('storage_failure');
+    }
+}
