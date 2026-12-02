@@ -4,11 +4,21 @@ set -euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 cd "$root"
 php_cmd=${PHP09_PHP:-php}
+gate_b=0
+if [[ ${1:-} == --gate-b ]]; then
+  gate_b=1
+  shift
+fi
 work=$(mktemp -d "${PHP09_WORK_ROOT:-/tmp}/vat-php09.XXXXXXXX")
 server=
 unsafe_server=
 worker_pid=
+outage_pids=()
 cleanup() {
+  for outage_pid in "${outage_pids[@]}"; do
+    kill "$outage_pid" 2>/dev/null || true
+    wait "$outage_pid" 2>/dev/null || true
+  done
   if [[ -n "$worker_pid" ]]; then
     wait "$worker_pid" || true
     cat "$work/worker.log"
@@ -49,6 +59,23 @@ fixtures="$root/contract/durable/v1/cases.json"
 server=$(start -c fsync=on)
 wait_for_server "$server"
 docker exec "$server" psql -d vat_php09_test -U postgres -Atc 'SHOW server_version'
+if (( gate_b )); then
+  docker exec "$server" psql -X -v ON_ERROR_STOP=1 -U postgres -q -c \
+    'CREATE ROLE vat_php12_writer LOGIN; CREATE ROLE vat_php12_migrator LOGIN; CREATE ROLE vat_php12_observer LOGIN;'
+  for duration in 75 200; do
+    docker exec "$server" psql -X -v ON_ERROR_STOP=1 -U postgres -q -c "CREATE DATABASE vat_php12_outage_$duration"
+    timeout --kill-after=5s 270s "$php_cmd" "$root/tests/durable/gate-b-outage.php" \
+      "$fixtures" "$work/outage-$duration" "$duration" > "$work/outage-$duration.log" 2>&1 &
+    outage_pids+=("$!")
+  done
+  status=0
+  for outage_pid in "${outage_pids[@]}"; do
+    wait "$outage_pid" || status=1
+  done
+  outage_pids=()
+  for duration in 75 200; do cat "$work/outage-$duration.log"; done
+  exit "$status"
+fi
 "$php_cmd" "$suite" normal "$fixtures" "$work/recovery.json"
 docker exec "$server" psql -d vat_php09_test -U postgres -q -c 'CREATE DATABASE vat_php10_worker'
 timeout --kill-after=5s 170s "$php_cmd" "$root/tests/durable/worker.php" "$fixtures" "$work/worker" \
