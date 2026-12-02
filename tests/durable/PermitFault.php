@@ -73,6 +73,9 @@ final class PermitFault extends PDO
         if (isset($this->fault->afterCommit)) {
             ($this->fault->afterCommit)();
         }
+        if ($this->fault->mode === 'observe-commit') {
+            return $success;
+        }
         if ($this->fault->mode === 'pause') {
             stopSelf($this->fault->marker);
             return $success;

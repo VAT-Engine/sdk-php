@@ -15,6 +15,7 @@ use VatEngine\Durable\DurableException;
 use VatEngine\Durable\Execution;
 use VatEngine\Durable\FrozenSupply;
 use VatEngine\Durable\Outcome;
+use VatEngine\Durable\PermitDecision;
 use VatEngine\Durable\ReceiptProof;
 use VatEngine\Durable\SupplyIntent;
 use VatEngine\Durable\WorkerStorage;
@@ -160,14 +161,14 @@ final readonly class PostgresWorkerStore implements WorkerStorage
         ?Continuation $continuation,
         int $remainingMs,
         int $databaseBudgetMs,
-    ): ?int {
+    ): int|PermitDecision|null {
         return $this->transactions->owned(static function (PDO $pdo) use (
             $claim,
             $attempt,
             $execution,
             $continuation,
             $remainingMs,
-        ): ?int {
+        ): int|PermitDecision|null {
             $row = self::leased($pdo, $claim, $execution);
             $binding = $claim->frozen->binding;
             if ($row === null || $row['preflight_epoch'] !== $claim->epoch || $remainingMs < 1) {
@@ -185,10 +186,13 @@ final readonly class PostgresWorkerStore implements WorkerStorage
             if (
                 !self::mayStart($row, $binding, $execution, $continuation, $row['uncertain'], $now)
                 || (int) $row['lease_ms'] - $now <= $remainingMs + $execution->leaseMarginMs
-                || self::predecessor($pdo, $binding, $row)
                 || self::frozen($pdo, $binding, $row)->digest !== $claim->frozen->digest
             ) {
                 return null;
+            }
+            if (self::predecessor($pdo, $binding, $row)) {
+                self::pause($pdo, $binding, $claim->jobId, $row['uncertain'], 'predecessor_pending', 'retry_scheduled');
+                return PermitDecision::WaitingPredecessor;
             }
             $lifetime = min($remainingMs, $horizon - $now);
             $granted = PostgresStorage::sql($pdo, <<<'SQL'

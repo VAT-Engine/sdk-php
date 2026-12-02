@@ -12,6 +12,7 @@ use VatEngine\Sdk\Transport\CurlAdapter;
 /** Synchronous, one leased invocation per supervised Linux CLI process. */
 final class Worker
 {
+    private static bool $resolverRetired = false;
     private bool $active = false;
     private bool $running = false;
     private ?int $drainUntil = null;
@@ -86,6 +87,12 @@ final class Worker
         return !$this->active && !$this->running;
     }
 
+    /** Restart the process when the installed Direct transport retires its resolver budget. */
+    public function stopReason(): ?string
+    {
+        return self::$resolverRetired ? 'resolver_budget_exhausted' : null;
+    }
+
     /** Perform at most one claimed invocation. */
     public function runOnce(): bool
     {
@@ -143,7 +150,12 @@ final class Worker
             return;
         }
         $attempt = bin2hex(random_bytes(16));
-        [$cutoff, $knownAttempt] = $this->grant($claim, $attempt, $deadline, $cancel);
+        $grant = $this->grant($claim, $attempt, $deadline, $cancel);
+        if ($grant === null) {
+            $this->report('predecessor_pending', $claim->jobId);
+            return;
+        }
+        [$cutoff, $knownAttempt] = $grant;
         if ($cutoff === null) {
             $this->finish($claim, $knownAttempt, new Outcome('permit_unverifiable', $knownAttempt !== null));
             return;
@@ -155,9 +167,9 @@ final class Worker
 
     /**
      * @param Closure():bool $cancel
-     * @return array{?int, ?string}
+     * @return array{?int, ?string}|null Null means the store already committed a deferral.
      */
-    private function grant(Claim $claim, string $attempt, int $deadline, Closure $cancel): array
+    private function grant(Claim $claim, string $attempt, int $deadline, Closure $cancel): ?array
     {
         $cut = min($deadline, hrtime(true) + $this->execution->permitReconcileMs * 1_000_000);
         for ($round = 0; $round < 2; ++$round) {
@@ -192,6 +204,9 @@ final class Worker
                     return [null, $attempt];
                 }
             }
+            if ($remaining === PermitDecision::WaitingPredecessor) {
+                return null;
+            }
             if ($remaining === null) {
                 return [null, null];
             }
@@ -206,14 +221,21 @@ final class Worker
 
     private function finish(Claim $claim, ?string $attempt, Outcome $result): void
     {
+        $retired = $result->reason === 'resolver_budget_exhausted';
+        if ($retired) {
+            self::$resolverRetired = true;
+            $this->report($result->reason, $claim->jobId);
+        }
         $ok = $this->store->finish($claim, $attempt, $result, $this->execution, $this->continuation);
-        $this->report($ok ? $result->reason : 'stale_completion', $claim->jobId);
+        if (!$retired) {
+            $this->report($ok ? $result->reason : 'stale_completion', $claim->jobId);
+        }
     }
 
     private function allowsWork(): bool
     {
         try {
-            return ($this->supervisorAllowsWork)() === true;
+            return !self::$resolverRetired && ($this->supervisorAllowsWork)() === true;
         } catch (Throwable) {
             return false;
         }

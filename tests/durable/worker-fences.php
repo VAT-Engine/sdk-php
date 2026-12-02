@@ -179,3 +179,42 @@ check(
     'stop drains and prevents claims',
 );
 echo "store-generation fencing and supervised worker start, stop and drain verified\n";
+
+foreach (['preflight' => 0, 'send' => 1] as $position => $permits) {
+    $phase = 'resolver-exhaustion-' . $position;
+    $binding = $enroll($phase);
+    $first = $storage->enqueue($binding, namedSale($rawSale, 'first-resolver-job'));
+    $next = $storage->enqueue($binding, namedSale($rawSale, 'untouched-resolver-job'));
+    $config = "$directory/$phase.json";
+    file_put_contents($config, json_encode([
+        'phase' => $phase,
+        'base' => $base,
+        'context' => $binding->identity()['contextId'],
+        'reference' => $binding->credentialReference(),
+        'database' => $database,
+        'execution' => get_object_vars($execution),
+        'marker' => "$directory/$phase.ready",
+        'ca' => $directory . '/local.pem',
+        'firstJob' => $first->jobId,
+    ], JSON_THROW_ON_ERROR));
+    $plan($binding, $receipt($vectors['sale']->responses->accepted));
+    $before = count($traffic());
+    $process = proc_open([PHP_BINARY, __DIR__ . '/worker-child.php', $config], [1 => STDOUT, 2 => STDERR], $pipes);
+    check(is_resource($process) && proc_close($process) === 0, 'exhaustion retired the isolated CLI worker');
+    $firstState = $state($first->jobId);
+    $nextState = $state($next->jobId);
+    check(
+        count($traffic()) === $before && $firstState['permits'] === $permits
+        && $firstState['worker_state'] === 'retry_scheduled' && $firstState['preflights'] === 1
+        && $nextState['preflights'] === 0 && $nextState['worker_state'] === null,
+        'exhaustion preserved charged permits and never claimed the next job',
+    );
+    usleep(120_000);
+    check($worker($binding)->runOnce() && $worker($binding)->runOnce(), 'fresh process delivered both jobs');
+    check(
+        count($traffic()) === $before + 2 && $state($first->jobId)['worker_state'] === 'delivered'
+        && $state($next->jobId)['worker_state'] === 'delivered',
+        'retired process left work recoverable',
+    );
+}
+echo "Direct resolver-budget retirement stopped claims and preserved work for process replacement\n";

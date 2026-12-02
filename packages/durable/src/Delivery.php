@@ -7,6 +7,7 @@ namespace VatEngine\Durable;
 use Closure;
 use SensitiveParameter;
 use stdClass;
+use VatEngine\Sdk\Client\ClientException;
 use VatEngine\Sdk\Client\HttpFailure;
 use VatEngine\Sdk\Client\WorkerResolverBudget;
 use VatEngine\Sdk\Transport\CurlAdapter;
@@ -53,6 +54,11 @@ final class Delivery
     {
         try {
             $response = $this->once($this->preflight, $deadline, $cancel);
+        } catch (ClientException $error) {
+            if ($error->kind === 'resolver_budget_exhausted') {
+                return $this->retry('resolver_budget_exhausted', false);
+            }
+            throw $error;
         } catch (TransportException $error) {
             return self::interrupted($error)
                 ? $this->retry('preflight_unavailable', false)
@@ -97,6 +103,11 @@ final class Delivery
         $this->spent = true;
         try {
             $response = $this->once($this->request, $deadline, $cancel);
+        } catch (ClientException $error) {
+            if ($error->kind === 'resolver_budget_exhausted') {
+                return $this->retry('resolver_budget_exhausted', false);
+            }
+            return new Outcome('dispatch_unverifiable', true);
         } catch (TransportException $error) {
             if (self::interrupted($error)) {
                 return $this->retry('dispatch_interrupted', $error->possiblyDispatched);

@@ -139,7 +139,7 @@ $traffic = static function (bool $posts = true) use ($directory): array {
 };
 $state = static function (string $job) use ($pdo): array {
     $statement = $pdo->prepare(
-        'SELECT worker_state, permits, uncertain, due_at, lease_owner FROM vat_sdk_durable.jobs WHERE id=?',
+        'SELECT worker_state, preflights, permits, uncertain, due_at, lease_owner FROM vat_sdk_durable.jobs WHERE id=?',
     );
     $statement->execute([$job]);
     return $statement->fetch(PDO::FETCH_ASSOC);
@@ -397,7 +397,21 @@ try {
 
     $binding = $enroll('ordered-revisions');
     $tail = $storage->enqueue($binding, SupplyIntent::fromJson($vectors['sale-newer']->inputBodyUtf8));
-    $head = $storage->enqueue($binding, SupplyIntent::fromJson($vectors['sale']->inputBodyUtf8));
+    $hook = static function () use ($storage, $binding, $vectors, &$head): string {
+        // A separate application connection commits an older revision after the worker's claim.
+        $head = $storage->enqueue($binding, SupplyIntent::fromJson($vectors['sale']->inputBodyUtf8));
+        return 'synthetic-key-one';
+    };
+    $before = count($traffic());
+    $test = new Worker($commands, [$binding], $hook, static fn(): bool => true, $execution, adapter: $adapter);
+    $plan($binding, $receipt($vectors['sale-newer']->responses->accepted));
+    check($test->runOnce() && isset($head), 'lower revision arrived after the higher revision claim');
+    $deferred = $state($tail->jobId);
+    check(
+        $deferred['worker_state'] === 'retry_scheduled' && $deferred['permits'] === 0
+        && $deferred['lease_owner'] === null && count($traffic()) === $before,
+        'predecessor deferral committed without a permit or POST',
+    );
     $plan($binding, $receipt($vectors['sale']->responses->accepted));
     check($worker($binding)->runOnce() && $state($head->jobId)['worker_state'] === 'delivered', 'lowest revision sent');
     check($state($tail->jobId)['permits'] === 0, 'later admitted job did not overtake earlier economic revision');
@@ -405,6 +419,7 @@ try {
     check($worker($binding)->runOnce() && $state($tail->jobId)['worker_state'] === 'delivered', 'next revision sent');
     $unseen = SupplyIntent::fromJson($vectors['sale-unseen-older']->inputBodyUtf8);
     rejects('revision_below_dispatch_watermark', fn() => $storage->enqueue($binding, $unseen));
+    echo "late predecessor deferred higher revision without a permit or POST, then both delivered in order\n";
 
     $binding = $enroll('families-and-stale-worker');
     $first = $storage->enqueue($binding, namedSale($rawSale, 'first-family'));

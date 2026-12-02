@@ -20,7 +20,7 @@ interface WorkerStorage
 
     public function startPreflight(#[SensitiveParameter] Claim $claim, Execution $execution): bool;
 
-    /** Return the server remainder, 0 for an expired committed permit, or null if blocked. */
+    /** Return the server remainder, 0 for an expired permit, a committed deferral, or null if blocked. */
     public function beginDispatch(
         #[SensitiveParameter] Claim $claim,
         string $attempt,
@@ -28,7 +28,7 @@ interface WorkerStorage
         ?Continuation $continuation,
         int $remainingMs,
         int $databaseBudgetMs,
-    ): ?int;
+    ): int|PermitDecision|null;
 
     /** Return remaining milliseconds, 0 for affirmative rollback, or null for unverifiable authority. */
     public function reconcileDispatch(

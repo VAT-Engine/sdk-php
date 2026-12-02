@@ -14,14 +14,26 @@ use VatEngine\Durable\SupplyIntent;
 use VatEngine\Durable\Worker;
 use VatEngine\DurablePostgres\PostgresStorage;
 use VatEngine\Sdk\Client\Environment;
+use VatEngine\Sdk\Client\WorkerResolverBudget;
 use VatEngine\Sdk\Transport\CurlAdapter;
+use VatEngine\Sdk\Transport\Failure;
 use VatEngine\Sdk\Transport\Invocation;
+use VatEngine\Sdk\Transport\TransportException;
 
 require getenv('PHP09_AUTOLOAD');
 require __DIR__ . '/functions.php';
 require __DIR__ . '/PermitFault.php';
 
 $options = json_decode(file_get_contents($argv[1]), true, flags: JSON_THROW_ON_ERROR);
+$exhaustResolver = static function (): void {
+    for ($i = 0; $i < 8; ++$i) {
+        try {
+            WorkerResolverBudget::dispatch(static fn() => throw new TransportException(Failure::Deadline, true, true));
+        } catch (TransportException $error) {
+            check($error->failure === Failure::Deadline, 'qualified synthetic Direct resolver-budget failure');
+        }
+    }
+};
 $binding = new Binding(
     $options['base'],
     $options['context'],
@@ -33,11 +45,17 @@ $fault = (object) [
     'mode' => match ($options['phase']) {
         'after-grant' => 'pause',
         'renew-pause' => 'renew-pause',
+        'resolver-exhaustion-send' => 'observe-commit',
         default => 'none',
     },
-    'used' => !in_array($options['phase'], ['after-grant', 'renew-pause'], true),
+    'used' => !in_array($options['phase'], ['after-grant', 'renew-pause', 'resolver-exhaustion-send'], true),
     'marker' => $options['marker'],
 ];
+if ($options['phase'] === 'resolver-exhaustion-send') {
+    $fault->afterCommit = $exhaustResolver;
+} elseif ($options['phase'] === 'resolver-exhaustion-preflight') {
+    $exhaustResolver();
+}
 $factory = static function () use ($fault, $options): PDO {
     $pdo = connect(PermitFault::class, role: 'vat_php09_runtime', database: $options['database']);
     $pdo->fault = $fault;
@@ -78,6 +96,10 @@ $admission = static function () use ($options, &$paused): bool {
     }
     return true;
 };
+$diagnostics = [];
+$report = static function (string $reason, ?string $jobId) use (&$diagnostics): void {
+    $diagnostics[] = [$reason, $jobId];
+};
 $worker = new Worker(
     $store->workerStore(),
     [$binding],
@@ -85,5 +107,20 @@ $worker = new Worker(
     $admission,
     $execution,
     adapter: new CurlAdapter($options['ca']),
+    diagnostic: $report,
 );
+if (str_starts_with($options['phase'], 'resolver-exhaustion-')) {
+    $worker->start();
+    check($worker->drained() && $worker->stopReason() === 'resolver_budget_exhausted', 'retired worker reports why');
+    check($diagnostics === [['resolver_budget_exhausted', $options['firstJob']]], 'one sanitized retirement signal');
+    $replacementInSameProcess = new Worker(
+        $store->workerStore(),
+        [$binding],
+        static fn(): string => 'synthetic-restarted-worker',
+        static fn(): bool => true,
+        $execution,
+    );
+    check(!$replacementInSameProcess->runOnce(), 'another worker object cannot reuse exhausted native process');
+    return;
+}
 $worker->runOnce();
