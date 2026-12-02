@@ -32,8 +32,11 @@ final class Transactions
      * @param Closure(PDO): Value $operation
      * @return Value
      */
-    public function owned(#[SensitiveParameter] Closure $operation, bool $bootstrap = false): mixed
-    {
+    public function owned(
+        #[SensitiveParameter] Closure $operation,
+        bool $bootstrap = false,
+        int $budgetMs = 5000,
+    ): mixed {
         try {
             $pdo = ($this->connection)();
             $this->requireConnection($pdo);
@@ -49,8 +52,10 @@ final class Transactions
                 throw new DurableException('transaction_not_started');
             }
             self::command($pdo, 'SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
-            self::command($pdo, "SET LOCAL lock_timeout = '1s'");
-            self::command($pdo, "SET LOCAL statement_timeout = '5s'");
+            $statement = max(2, min(5000, $budgetMs));
+            $lock = min(1000, $statement - 1);
+            self::command($pdo, "SET LOCAL lock_timeout = '{$lock}ms'");
+            self::command($pdo, "SET LOCAL statement_timeout = '{$statement}ms'");
             self::command($pdo, 'SET LOCAL synchronous_commit = local');
             $this->requireDurability($pdo);
             if (!$bootstrap) {
@@ -130,25 +135,28 @@ final class Transactions
         return $value;
     }
 
-    public function requireStore(#[SensitiveParameter] PDO $pdo): void
+    public function requireStore(#[SensitiveParameter] PDO $pdo, int $version = 2): void
     {
+        $names = ['store', 'bindings', 'sale_families', 'series', 'jobs'];
+        if ($version === 2) {
+            array_push($names, 'worker_configuration', 'dispatch_attempts', 'receipts');
+        }
         // Hold relation locks so concurrent DDL cannot replace logged relations after qualification.
-        self::command($pdo,
-            'LOCK TABLE vat_sdk_durable.store, vat_sdk_durable.bindings, vat_sdk_durable.sale_families, '
-            . 'vat_sdk_durable.series, vat_sdk_durable.jobs IN ACCESS SHARE MODE',
-        );
-        $logged = $pdo->query(<<<'SQL'
+        $relations = implode(', vat_sdk_durable.', $names);
+        self::command($pdo, "LOCK TABLE vat_sdk_durable.$relations IN ACCESS SHARE MODE");
+        $quoted = "'" . implode("', '", $names) . "'";
+        $logged = $pdo->query(<<<SQL
             SELECT count(*)::text FROM pg_catalog.pg_class c
             JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
             WHERE n.nspname = 'vat_sdk_durable' AND c.relkind = 'r' AND c.relpersistence = 'p'
-              AND c.relname IN ('store', 'bindings', 'sale_families', 'series', 'jobs')
+              AND c.relname IN ($quoted)
             SQL)->fetchColumn();
         $row = $pdo->query(
             'SELECT store_id::text, schema_version::text, contract_sha256 FROM vat_sdk_durable.store WHERE singleton',
         )->fetch(PDO::FETCH_ASSOC);
         if (
-            $logged !== '5' || $row === false || $row['store_id'] !== $this->storeId
-            || $row['schema_version'] !== '1' || $row['contract_sha256'] !== SupplyIntent::CONTRACT_SHA256
+            $logged !== (string) count($names) || $row === false || $row['store_id'] !== $this->storeId
+            || $row['schema_version'] !== (string) $version || $row['contract_sha256'] !== SupplyIntent::CONTRACT_SHA256
         ) {
             throw new DurableException('unqualified_store');
         }

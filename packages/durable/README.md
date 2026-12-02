@@ -6,4 +6,6 @@ Enroll a destination and opaque context identity independently of any candidate 
 
 Capture known transaction-time facts with `SupplyIntent::capture($body)`, or pass bounded exact JSON with `SupplyIntent::fromJson($json)`. For a supported correction, pass the immutable local sale job ID as the second argument. Capture does not substitute a remote sale UUID, look up current Source Profile defaults or calculate VAT. A missing effective historical country leaves the job in `needs_attention`.
 
-The PostgreSQL reference adapter is a separate package. Enqueue returns a stable local job identity. Worker execution and delivery qualification are later milestones.
+Enqueue returns a stable local job identity. The supervised CLI `Worker` claims an admitted intent through `WorkerStorage`. It resolves the enrolled credential reference once per invocation, verifies the full scope and exact trusted context, and sends a protected CORE supply request through the qualified Direct cURL transport. Worker execution requires `ext-curl`. The reference storage implementation is a separate package.
+
+Automatic ambiguous replay is disabled when the worker has no continuation policy. A deployment-specific policy requires separate qualification. The policy window limits client replay and carries no server replay guarantee. An unresolved sale blocks its dependent corrections until a matching, integrity-verified successful receipt is available.

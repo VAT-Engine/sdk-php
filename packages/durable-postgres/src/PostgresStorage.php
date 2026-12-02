@@ -13,6 +13,7 @@ use VatEngine\Durable\DurableException;
 use VatEngine\Durable\Enqueued;
 use VatEngine\Durable\Storage;
 use VatEngine\Durable\SupplyIntent;
+use VatEngine\Durable\WorkerStorage;
 
 /** Application-owned queue admission. Construct with a factory for the independently trusted primary. */
 final class PostgresStorage implements Storage
@@ -31,7 +32,7 @@ final class PostgresStorage implements Storage
         $this->transactions = new Transactions($connection, $expectedDatabase, $expectedStoreId);
     }
 
-    /** Explicit v1 bootstrap. A pre-existing store must already have exactly the expected identity and version. */
+    /** Explicit bootstrap and v1-to-v2 migration on the expected authoritative store. */
     public function migrate(): void
     {
         $this->transactions->owned(function (PDO $pdo): void {
@@ -40,16 +41,31 @@ final class PostgresStorage implements Storage
                 "SELECT (pg_catalog.to_regnamespace('vat_sdk_durable') IS NULL)::text",
             )->fetchColumn();
             if ($absent === 'true') {
-                $migration = file_get_contents(__DIR__ . '/../migrations/001.sql');
-                if ($migration === false || $pdo->exec($migration) === false) {
-                    throw new DurableException('migration_failed');
-                }
+                self::migration($pdo, '001.sql');
                 self::sql($pdo, <<<'SQL'
                     INSERT INTO vat_sdk_durable.store (store_id, schema_version, contract_sha256) VALUES (?, 1, ?)
                     SQL, [$this->expectedStoreId, SupplyIntent::CONTRACT_SHA256]);
             }
+            $version = $pdo->query('SELECT schema_version FROM vat_sdk_durable.store WHERE singleton')->fetchColumn();
+            if ((int) $version === 1) {
+                $this->transactions->requireStore($pdo, 1);
+                self::migration($pdo, '002.sql');
+            }
             $this->transactions->requireStore($pdo);
         }, bootstrap: true);
+    }
+
+    private static function migration(#[SensitiveParameter] PDO $pdo, string $file): void
+    {
+        $migration = file_get_contents(__DIR__ . '/../migrations/' . $file);
+        if ($migration === false || $pdo->exec($migration) === false) {
+            throw new DurableException('migration_failed');
+        }
+    }
+
+    public function workerStore(): WorkerStorage
+    {
+        return new PostgresWorkerStore($this->transactions);
     }
 
     public function enroll(#[SensitiveParameter] Binding $binding): void
@@ -69,8 +85,10 @@ final class PostgresStorage implements Storage
         });
     }
 
-    public function enqueue(#[SensitiveParameter] Binding $binding, #[SensitiveParameter] SupplyIntent $intent): Enqueued
-    {
+    public function enqueue(
+        #[SensitiveParameter] Binding $binding,
+        #[SensitiveParameter] SupplyIntent $intent,
+    ): Enqueued {
         return $this->transactions->owned(
             static fn(PDO $pdo): Enqueued => self::admit($pdo, $binding, $intent, false),
         );
@@ -117,13 +135,16 @@ final class PostgresStorage implements Storage
         }
 
         $digest = $intent->digest($binding);
-        $existing = self::job($pdo, $binding, 'j.series_id = ? AND j.revision = ?', [$id, (string) $intent->revision]);
+        $existing = self::job($pdo, $binding, [$id, (string) $intent->revision]);
         if ($existing !== false) {
-            self::verifyJob($binding, $existing);
+            $retainedIntent = self::verifyJob($binding, $existing);
+            if ($existing['effective_state'] === 'delivered') {
+                PostgresWorkerStore::readReceipt($pdo, $binding, $existing, $retainedIntent);
+            }
             if (!hash_equals($existing['intent_sha256'], $digest)) {
                 throw new DurableException('revision_conflict');
             }
-            return new Enqueued($existing['job_id'], $existing['state'], true, $provisional);
+            return new Enqueued($existing['job_id'], $existing['effective_state'], true, $provisional);
         }
         if ($series['dispatch_high_water'] !== null && $intent->revision <= (int) $series['dispatch_high_water']) {
             throw new DurableException('revision_below_dispatch_watermark');
@@ -148,7 +169,8 @@ final class PostgresStorage implements Storage
         return new Enqueued($jobId, $intent->initialState, false, $provisional);
     }
 
-    private static function binding(#[SensitiveParameter] PDO $pdo, #[SensitiveParameter] Binding $binding): int
+    /** @internal */
+    public static function binding(#[SensitiveParameter] PDO $pdo, #[SensitiveParameter] Binding $binding): int
     {
         $row = self::sql($pdo, <<<'SQL'
             SELECT base_url, context_id, environment, credential_ref, capacity, retained
@@ -160,7 +182,8 @@ final class PostgresStorage implements Storage
         $identity = $binding->identity();
         if (
             $row['base_url'] !== $identity['baseUrl'] || $row['context_id'] !== $identity['contextId']
-            || $row['environment'] !== $identity['environment'] || $row['credential_ref'] !== $binding->credentialReference()
+            || $row['environment'] !== $identity['environment']
+            || $row['credential_ref'] !== $binding->credentialReference()
             || (int) $row['capacity'] !== $binding->capacity
         ) {
             throw new DurableException('binding_conflict');
@@ -198,7 +221,9 @@ final class PostgresStorage implements Storage
             ON CONFLICT (binding_id, source_profile_id, order_ref, line_ref, event_ref) DO NOTHING
             SQL, [...$key, $id, $intent->eventType, $intent->saleJobId, $family]);
         if ($inserted->rowCount() === 1 && $intent->saleJobId === null) {
-            self::sql($pdo, 'INSERT INTO vat_sdk_durable.sale_families (binding_id, id) VALUES (?, ?)', [$binding->id, $id]);
+            self::sql($pdo, <<<'SQL'
+                INSERT INTO vat_sdk_durable.sale_families (binding_id, id) VALUES (?, ?)
+                SQL, [$binding->id, $id]);
         }
         $winner = self::sql($pdo, $select, $key)->fetch(PDO::FETCH_ASSOC);
         if ($winner === false) {
@@ -212,11 +237,14 @@ final class PostgresStorage implements Storage
         #[SensitiveParameter] Binding $binding,
         #[SensitiveParameter] SupplyIntent $intent,
     ): string {
-        $sale = self::job($pdo, $binding, 'j.id = ?', [$intent->saleJobId]);
+        $sale = self::job($pdo, $binding, [$intent->saleJobId]);
         if ($sale === false || $sale['event_type'] !== 'sale') {
             throw new DurableException('invalid_sale_anchor');
         }
         $original = self::verifyJob($binding, $sale);
+        if ($sale['effective_state'] === 'delivered') {
+            PostgresWorkerStore::readReceipt($pdo, $binding, $sale, $original);
+        }
         if (
             $original->sourceProfileId !== $intent->sourceProfileId || $original->currency !== $intent->currency
             || $original->supplyKind !== $intent->supplyKind || $original->supplyDate > $intent->supplyDate
@@ -227,33 +255,46 @@ final class PostgresStorage implements Storage
     }
 
     /**
+     * @internal
      * @param list<?string> $identity
      * @return array<string, mixed>|false
      */
-    private static function job(
+    public static function job(
         #[SensitiveParameter] PDO $pdo,
         #[SensitiveParameter] Binding $binding,
-        string $predicate,
         #[SensitiveParameter] array $identity,
     ): array|false {
         $query = <<<'SQL'
-            SELECT j.id AS job_id, j.revision::text, j.state, j.currency, j.supply_kind,
+            SELECT j.id AS job_id, j.revision::text, j.state, coalesce(j.worker_state,j.state) AS effective_state,
+                   j.currency, j.supply_kind,
                    pg_catalog.to_char(j.supply_date, 'YYYY-MM-DD') AS supply_date,
                    j.envelope_version, j.comparison_version, j.normalization_version, j.serializer_version,
                    j.wire_version, j.contract_sha256, j.intent_sha256, j.body_sha256,
                    pg_catalog.encode(j.body_bytes, 'hex') AS body_hex,
+                   pg_catalog.encode(j.frozen_bytes, 'hex') AS frozen_hex, j.frozen_sha256,
+                   j.lease_owner, j.lease_epoch::text, j.preflight_epoch::text, j.uncertain,
+                   j.preflights, j.permits, j.retry_ordinal, j.continuation_digest,
+                   floor(extract(epoch FROM j.admitted_at) * 1000)::bigint AS admitted_ms,
+                   floor(extract(epoch FROM j.lease_until) * 1000)::bigint AS lease_ms,
+                   floor(extract(epoch FROM j.continuation_until) * 1000)::bigint AS continuation_ms,
                    s.source_profile_id::text, s.order_ref, s.line_ref, s.event_ref, s.event_type,
                    s.sale_job_id, s.family_id, s.id AS series_id
             FROM vat_sdk_durable.jobs j JOIN vat_sdk_durable.series s
                 ON s.binding_id = j.binding_id AND s.id = j.series_id
             WHERE j.binding_id = ? AND
             SQL;
+        $predicate = count($identity) === 1 ? 'j.id = ?' : 'j.series_id = ? AND j.revision = ?';
         return self::sql($pdo, $query . ' ' . $predicate, [$binding->id, ...$identity])->fetch(PDO::FETCH_ASSOC);
     }
 
-    /** @param array<string, mixed> $row */
-    private static function verifyJob(#[SensitiveParameter] Binding $binding, #[SensitiveParameter] array $row): SupplyIntent
-    {
+    /**
+     * @internal
+     * @param array<string, mixed> $row
+     */
+    public static function verifyJob(
+        #[SensitiveParameter] Binding $binding,
+        #[SensitiveParameter] array $row,
+    ): SupplyIntent {
         foreach (['envelope', 'comparison', 'normalization', 'serializer', 'wire'] as $version) {
             if ((string) $row[$version . '_version'] !== '1') {
                 throw new DurableException('unsupported_record');
@@ -289,8 +330,11 @@ final class PostgresStorage implements Storage
         return $intent;
     }
 
-    /** @param list<int|string|null> $parameters */
-    private static function sql(
+    /**
+     * @internal
+     * @param list<int|string|null> $parameters
+     */
+    public static function sql(
         #[SensitiveParameter] PDO $pdo,
         string $query,
         #[SensitiveParameter] array $parameters,
@@ -302,7 +346,8 @@ final class PostgresStorage implements Storage
         return $statement;
     }
 
-    private static function uuid(): string
+    /** @internal */
+    public static function uuid(): string
     {
         $octets = random_bytes(16);
         $octets[6] = chr((ord($octets[6]) & 15) | 64);
