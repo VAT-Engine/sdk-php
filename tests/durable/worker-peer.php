@@ -12,7 +12,7 @@ if ($server === false) {
 echo stream_socket_get_name($server, false) . "\n";
 flush();
 
-while (($connection = @stream_socket_accept($server, 60)) !== false) {
+while (($connection = @stream_socket_accept($server, (int) ($argv[2] ?? 60))) !== false) {
     stream_set_timeout($connection, 4);
     if (!@stream_socket_enable_crypto($connection, true, STREAM_CRYPTO_METHOD_TLS_SERVER)) {
         fclose($connection);
@@ -30,6 +30,8 @@ while (($connection = @stream_socket_accept($server, 60)) !== false) {
     }
     $length = (int) ($headers['content-length'] ?? 0);
     $bytes = $length > 0 ? stream_get_contents($connection, $length) : '';
+    $plan = json_decode(file_get_contents($directory . '/plan.json'), true, flags: JSON_THROW_ON_ERROR);
+    $reply = str_starts_with($line, 'GET ') ? $plan['probe'] : $plan['post'];
     file_put_contents($directory . '/traffic.jsonl', json_encode([
         'request' => trim($line),
         'body' => $bytes,
@@ -37,9 +39,8 @@ while (($connection = @stream_socket_accept($server, 60)) !== false) {
         'media' => $headers['content-type'] ?? null,
         'accept' => $headers['accept'] ?? null,
         'keyHash' => hash('sha256', $headers['x-api-key'] ?? ''),
+        ...(isset($reply['requestId']) ? ['responseRequestId' => $reply['requestId']] : []),
     ], JSON_THROW_ON_ERROR) . "\n", FILE_APPEND | LOCK_EX);
-    $plan = json_decode(file_get_contents($directory . '/plan.json'), true, flags: JSON_THROW_ON_ERROR);
-    $reply = str_starts_with($line, 'GET ') ? $plan['probe'] : $plan['post'];
     if (isset($reply['effect']) || isset($reply['duplicateOf'])) {
         $ledgerPath = $directory . '/effects.json';
         $ledger = is_file($ledgerPath) ? json_decode(file_get_contents($ledgerPath), true, flags: JSON_THROW_ON_ERROR)
@@ -73,6 +74,9 @@ while (($connection = @stream_socket_accept($server, 60)) !== false) {
         . "Cache-Control: no-store\r\nX-Vat-Environment: " . ($reply['environment'] ?? 'production') . "\r\n";
     if (isset($reply['retryAfter'])) {
         $response .= "Retry-After: " . $reply['retryAfter'] . "\r\n";
+    }
+    if (isset($reply['requestId'])) {
+        $response .= "X-Request-Id: " . $reply['requestId'] . "\r\n";
     }
     if ($reply['status'] === 307) {
         $response .= "Location: /must-not-follow\r\n";
