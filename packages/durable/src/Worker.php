@@ -122,7 +122,11 @@ final class Worker
         $deadline = $start + $this->execution->invocationMs * 1_000_000;
         $preflight = min($deadline, $start + $this->execution->preflightMs * 1_000_000);
         $cancel = fn(): bool => !$this->allowsWork() || hrtime(true) >= ($this->drainUntil ?? PHP_INT_MAX);
-        if ($cancel() || hrtime(true) >= $preflight || !$this->store->startPreflight($claim, $this->execution)) {
+        if ($cancel() || hrtime(true) >= $preflight) {
+            $this->deferUnsent($claim);
+            return;
+        }
+        if (!$this->store->startPreflight($claim, $this->execution)) {
             $this->finish($claim, null, new Outcome('preflight_unavailable'));
             return;
         }
@@ -145,7 +149,11 @@ final class Worker
             $this->finish($claim, null, $failure);
             return;
         }
-        if ($cancel() || hrtime(true) >= $deadline || !$this->store->renew($claim, $this->execution)) {
+        if ($cancel() || hrtime(true) >= $deadline) {
+            $this->deferUnsent($claim);
+            return;
+        }
+        if (!$this->store->renew($claim, $this->execution)) {
             $this->finish($claim, null, new Outcome('lease_unverifiable'));
             return;
         }
@@ -157,12 +165,24 @@ final class Worker
         }
         [$cutoff, $knownAttempt] = $grant;
         if ($cutoff === null) {
+            if ($knownAttempt === null && ($cancel() || hrtime(true) >= $deadline)) {
+                $this->deferUnsent($claim);
+                return;
+            }
             $this->finish($claim, $knownAttempt, new Outcome('permit_unverifiable', $knownAttempt !== null));
             return;
         }
         // The operation bridge performs the final nonblocking check and one-shot consumption.
         $result = $delivery->send($cutoff, $cancel);
         $this->finish($claim, $attempt, $result);
+    }
+
+    private function deferUnsent(#[SensitiveParameter] Claim $claim): void
+    {
+        $this->finish($claim, null, new Outcome(
+            'invocation_interrupted',
+            retryDelayMs: $this->execution->delay($claim->retryOrdinal, 0),
+        ));
     }
 
     /**

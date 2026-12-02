@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace VatEngine\DurableQualification;
 
 use VatEngine\Durable\Outcome;
+use VatEngine\Durable\Delivery;
 use VatEngine\Durable\SupplyIntent;
 use VatEngine\Durable\Worker;
 
@@ -179,6 +180,64 @@ check(
     'stop drains and prevents claims',
 );
 echo "store-generation fencing and supervised worker start, stop and drain verified\n";
+
+$binding = $enroll('drain-before-preflight');
+$queued = $storage->enqueue($binding, namedSale($rawSale, 'stopped-before-preflight'));
+$polls = 0;
+$controlled = new Worker(
+    $commands,
+    [$binding],
+    static fn(): string => 'synthetic-key-one',
+    static function () use (&$controlled, &$polls): bool {
+        if (++$polls === 2) {
+            $controlled->stop();
+        }
+        return true;
+    },
+    $execution,
+    adapter: $adapter,
+);
+$before = count($traffic(false));
+check($controlled->runOnce() && $controlled->drained(), 'cooperative stop while holding a fresh claim');
+$deferred = $state($queued->jobId);
+check(
+    $deferred['worker_state'] === 'retry_scheduled' && $deferred['preflights'] === 0 && $deferred['permits'] === 0
+    && $deferred['lease_owner'] === null && count($traffic(false)) === $before,
+    'cooperative drain before preflight releases an unsent job without a charge or dispatch',
+);
+usleep(120_000);
+$plan($binding, $receipt($vectors['sale']->responses->accepted));
+check($worker($binding)->runOnce() && $state($queued->jobId)['worker_state'] === 'delivered', 'stopped job recovers');
+
+$binding = $enroll('drain-before-permit-consumption');
+$queued = $storage->enqueue($binding, namedSale($rawSale, 'stopped-before-send'));
+$controlled = new Worker(
+    $commands,
+    [$binding],
+    static fn(): string => 'synthetic-key-one',
+    static function () use (&$controlled): bool {
+        foreach (debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 6) as $frame) {
+            if (($frame['class'] ?? null) === Delivery::class && $frame['function'] === 'send') {
+                $controlled->stop();
+            }
+        }
+        return true;
+    },
+    $execution,
+    adapter: $adapter,
+);
+$plan($binding, $receipt($vectors['sale']->responses->accepted));
+$before = count($traffic());
+check($controlled->runOnce() && $controlled->drained(), 'cooperative stop while holding a committed permit');
+$deferred = $state($queued->jobId);
+check(
+    $deferred['worker_state'] === 'retry_scheduled' && $deferred['permits'] === 1
+    && $deferred['lease_owner'] === null && count($traffic()) === $before,
+    'cooperative drain before consumption preserves the charged permit and avoids POST',
+);
+usleep(120_000);
+check($worker($binding)->runOnce() && $state($queued->jobId)['worker_state'] === 'delivered', 'unsent job recovers');
+echo "graceful drain before preflight or permit consumption left unsent work recoverable\n";
 
 foreach (['preflight' => 0, 'send' => 1] as $position => $permits) {
     $phase = 'resolver-exhaustion-' . $position;

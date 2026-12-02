@@ -96,8 +96,11 @@ final class Delivery
     /** @param Closure():bool $cancel */
     public function send(int $deadline, #[SensitiveParameter] Closure $cancel): Outcome
     {
-        if (!$this->checked || $this->spent || $cancel() || hrtime(true) >= $deadline) {
+        if (!$this->checked || $this->spent) {
             return new Outcome('permit_unusable');
+        }
+        if ($cancel() || hrtime(true) >= $deadline) {
+            return $this->retry('invocation_interrupted', false);
         }
         // Consume once with no blocking work between the last check and the protected handoff.
         $this->spent = true;
