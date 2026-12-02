@@ -7,7 +7,12 @@ php_cmd=${PHP09_PHP:-php}
 work=$(mktemp -d "${PHP09_WORK_ROOT:-/tmp}/vat-php09.XXXXXXXX")
 server=
 unsafe_server=
+worker_pid=
 cleanup() {
+  if [[ -n "$worker_pid" ]]; then
+    wait "$worker_pid" || true
+    cat "$work/worker.log"
+  fi
   if [[ -n "$server" ]]; then docker rm -fv "$server" >/dev/null; fi
   if [[ -n "$unsafe_server" ]]; then docker rm -fv "$unsafe_server" >/dev/null; fi
   rm -r -- "$work"
@@ -46,7 +51,52 @@ wait_for_server "$server"
 docker exec "$server" psql -d vat_php09_test -U postgres -Atc 'SHOW server_version'
 "$php_cmd" "$suite" normal "$fixtures" "$work/recovery.json"
 docker exec "$server" psql -d vat_php09_test -U postgres -q -c 'CREATE DATABASE vat_php10_worker'
-"$php_cmd" "$root/tests/durable/worker.php" "$fixtures" "$work/worker"
+timeout --kill-after=5s 170s "$php_cmd" "$root/tests/durable/worker.php" "$fixtures" "$work/worker" \
+  "$work/pack/previous/consumer/vendor/autoload.php" > "$work/worker.log" 2>&1 &
+worker_pid=$!
+wait_for_marker() {
+  local marker=$1
+  local cutoff=$((SECONDS + 180))
+  until [[ -f "$work/worker/$marker" ]]; do
+    if ! kill -0 "$worker_pid" 2>/dev/null || (( SECONDS >= cutoff )); then
+      echo "Worker qualification stopped before $marker" >&2
+      return 1
+    fi
+    sleep 0.05
+  done
+}
+for stage in before-admission before-permit; do
+  wait_for_marker "$stage-backup-request"
+  docker exec "$server" pg_dump -U postgres --format=custom vat_php11_restore_source > "$work/$stage.dump"
+  : > "$work/worker/$stage-backup-ready"
+done
+wait_for_marker backup-request
+docker exec "$server" pg_dump -U postgres --format=custom vat_php11_restore_source > "$work/recovery.dump"
+docker exec -i "$server" pg_restore --list < "$work/recovery.dump" > "$work/recovery.toc"
+sha256sum "$work/recovery.dump"
+: > "$work/worker/backup-ready"
+wait_for_marker restore-request
+restore() {
+  local dump=$1 db=$2
+  docker exec "$server" psql -d vat_php09_test -U postgres -q -c "CREATE DATABASE $db"
+  docker exec -i "$server" pg_restore -U postgres --exit-on-error --single-transaction --dbname="$db" < "$work/$dump.dump"
+}
+restore recovery vat_php11_restored
+restore recovery vat_php11_unresolved_restore
+restore before-admission vat_php11_missing_job
+restore before-admission vat_php11_fresh_restore
+restore before-permit vat_php11_missing_permit
+: > "$work/worker/restore-ready"
+for schedule in stale current; do
+  wait_for_marker "$schedule-schedule-backup-request"
+  docker exec "$server" pg_dump -U postgres --format=custom vat_php11_restore_source > "$work/$schedule-schedule.dump"
+  restore "$schedule-schedule" "vat_php11_schedule_$schedule"
+  : > "$work/worker/$schedule-schedule-backup-ready"
+done
+if wait "$worker_pid"; then worker_status=0; else worker_status=$?; fi
+worker_pid=
+cat "$work/worker.log"
+if [[ "$worker_status" != 0 ]]; then exit "$worker_status"; fi
 
 # Stop the disposable postmaster abruptly without a clean checkpoint and reopen the same storage.
 docker kill --signal KILL "$server" >/dev/null

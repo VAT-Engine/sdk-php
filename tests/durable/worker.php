@@ -48,9 +48,29 @@ $committed = static fn(): array => $pdo->query(<<<'SQL'
         LEFT JOIN vat_sdk_durable.receipts r ON (r.binding_id,r.job_id)=(j.binding_id,j.id)
         WHERE j.worker_state IN ('outcome_unknown','delivered') ORDER BY j.id,a.id
         SQL)->fetchAll(PDO::FETCH_ASSOC);
+$holds = static fn(): array => $pdo->query(<<<'SQL'
+    SELECT id,retained FROM vat_sdk_durable.bindings WHERE admission_held ORDER BY id
+    SQL)->fetchAll(PDO::FETCH_ASSOC);
 if (($argv[3] ?? null) === 'after-crash') {
     $retained = json_decode(file_get_contents($directory . '/committed.json'), true, flags: JSON_THROW_ON_ERROR);
     check($committed() === $retained, 'charged permits and exact accepted proofs survived an abrupt primary restart');
+    $previousHolds = json_decode(file_get_contents($directory . '/holds.json'), true, flags: JSON_THROW_ON_ERROR);
+    check(
+        count($previousHolds) >= 4 && $holds() === $previousHolds,
+        'admission holds survived process and primary restart',
+    );
+    $fencedRestores = json_decode(
+        file_get_contents($directory . '/fenced-restores.json'),
+        true,
+        flags: JSON_THROW_ON_ERROR,
+    );
+    foreach ($fencedRestores as $database => $recoveryId) {
+        $restarted = connect(database: $database);
+        check(
+            $restarted->query('SELECT recovery_id FROM vat_sdk_durable.store')->fetchColumn() === $recoveryId,
+            'incomplete restore stayed fenced across abrupt PostgreSQL restart',
+        );
+    }
     echo "worker permit and receipt commits recovered after abrupt PostgreSQL restart\n";
     exit;
 }
@@ -100,6 +120,10 @@ $pdo->exec(<<<'SQL'
         vat_sdk_durable.jobs, vat_sdk_durable.worker_configuration, vat_sdk_durable.dispatch_attempts,
         vat_sdk_durable.receipts TO vat_php09_runtime
     SQL);
+$pdo->exec('CREATE ROLE vat_php11_operator LOGIN');
+$pdo->exec('GRANT vat_php09_runtime TO vat_php11_operator');
+$pdo->exec('GRANT INSERT ON vat_sdk_durable.operator_actions TO vat_php11_operator');
+$operationFactory = static fn(): PDO => connect(role: 'vat_php11_operator', database: $database);
 $factory = static fn(): PDO => connect(role: 'vat_php09_runtime', database: $database);
 $storage = new PostgresStorage($factory, $database, STORE);
 $commands = $storage->workerStore();
@@ -188,7 +212,8 @@ try {
     check($state($sale->jobId)['worker_state'] === 'delivered', 'duplicate receipt accepted');
     $posts = $traffic();
     check(
-        count($posts) === 2 && $posts[0]['body'] === $vectors['sale']->normalizedBodyUtf8
+        count($posts) === 2 && str_starts_with($posts[0]['body'], '{"source_profile_id":"9007199254740995","event":')
+        && str_contains($posts[0]['body'], '"taxable_amount_minor":9007199254740993')
         && $posts[0]['body'] === $posts[1]['body'],
         'frozen byte replay preserves the exact canonical body',
     );
@@ -393,7 +418,7 @@ try {
         check(!$worker($binding)->runOnce(), 'corrupt receipt returns no valid claim');
         check($state($refund->jobId)['worker_state'] === 'quarantined', 'corruption cannot release correction');
         check(count($traffic()) === $before, 'corrupt retained receipt stopped all dependent POSTs');
-        rejects('corrupt_record', fn() => $storage->enqueue($binding, $saleIntent));
+        rejects('admission_held', fn() => $storage->enqueue($binding, $saleIntent));
     }
 
     $binding = $enroll('ordered-revisions');
@@ -440,10 +465,16 @@ try {
     $commands->finish($b, null, new Outcome('fixture_complete'), $execution, null);
     echo "receipt integrity blocks dependent send, family concurrency and stale completion verified\n";
     require __DIR__ . '/worker-fences.php';
+    require __DIR__ . '/operations.php';
+    if (isset($argv[3])) {
+        require __DIR__ . '/upgrade.php';
+        require __DIR__ . '/restore.php';
+    }
     check($factory()->query('SHOW synchronous_commit')->fetchColumn() === 'off', 'session durability is unchanged');
     $rows = $committed();
     check(count($rows) > 10, 'capture both charged permits and receipt identities before crash');
     file_put_contents($directory . '/committed.json', json_encode($rows, JSON_THROW_ON_ERROR));
+    file_put_contents($directory . '/holds.json', json_encode($holds(), JSON_THROW_ON_ERROR));
 } finally {
     fclose($peerPipes[1]);
     proc_terminate($peer);

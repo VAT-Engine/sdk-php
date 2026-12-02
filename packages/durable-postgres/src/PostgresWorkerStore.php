@@ -43,6 +43,9 @@ final readonly class PostgresWorkerStore implements WorkerStorage
             $continuation,
         ): ?Claim {
             $generation = self::guard($pdo, $execution);
+            if (PostgresStorage::recovery($pdo) !== null) {
+                return null;
+            }
             $active = $pdo->query(<<<'SQL'
                 SELECT count(*) FROM vat_sdk_durable.jobs
                 WHERE lease_owner IS NOT NULL AND lease_until > clock_timestamp()
@@ -59,6 +62,7 @@ final readonly class PostgresWorkerStore implements WorkerStorage
                 JOIN vat_sdk_durable.series s ON (s.binding_id,s.id)=(j.binding_id,j.series_id)
                 JOIN vat_sdk_durable.bindings b ON b.id=j.binding_id
                 WHERE j.binding_id IN ($ids)
+                AND NOT b.admission_held AND NOT j.restore_review
                 AND coalesce(j.worker_state,j.state) IN $states
                 AND j.due_at <= clock_timestamp()
                 AND (j.lease_until IS NULL OR j.lease_until <= clock_timestamp())
@@ -98,19 +102,21 @@ final readonly class PostgresWorkerStore implements WorkerStorage
             }
             try {
                 $frozen = self::frozen($pdo, $binding, $row);
-            } catch (DurableException) {
-                self::pause($pdo, $binding, $jobId, $uncertain, 'corrupt_record', 'quarantined');
+            } catch (DurableException $error) {
+                self::hold($pdo, $binding);
+                $reason = $error->reason === 'unsupported_record' ? 'unsupported_record' : 'corrupt_record';
+                self::pause($pdo, $binding, $jobId, $uncertain, $reason, 'quarantined');
                 return null;
             }
             $owner = PostgresStorage::uuid();
             $epoch = PostgresStorage::sql($pdo, <<<'SQL'
                 UPDATE vat_sdk_durable.jobs SET worker_state='leased', lease_owner=?, lease_epoch=lease_epoch+1,
                     lease_until=clock_timestamp()+?::integer*interval '1 millisecond', uncertain=?::boolean,
-                    frozen_bytes=pg_catalog.decode(?, 'hex'), frozen_sha256=?, worker_reason=NULL
+                    frozen_bytes=pg_catalog.decode(?, 'hex'), frozen_sha256=?, frozen_format=?, worker_reason=NULL
                 WHERE (binding_id,id)=(?,?) RETURNING lease_epoch::text
                 SQL, [
                 $owner, $execution->leaseMs, $uncertain ? 'true' : 'false',
-                bin2hex($frozen->body), $frozen->digest, $binding->id, $jobId,
+                bin2hex($frozen->body), $frozen->digest, $frozen->format, $binding->id, $jobId,
             ])->fetchColumn();
             return new Claim(
                 $jobId,
@@ -216,7 +222,8 @@ final readonly class PostgresWorkerStore implements WorkerStorage
                     continuation_digest=CASE WHEN first_permit_at IS NULL THEN ? ELSE continuation_digest END,
                     continuation_until=CASE WHEN first_permit_at IS NULL
                         THEN ?::timestamptz+?::integer*interval '1 millisecond' ELSE continuation_until END,
-                    first_permit_at=coalesce(first_permit_at,?::timestamptz)
+                    first_permit_at=coalesce(first_permit_at,?::timestamptz),
+                    manual_until=NULL, manual_request_sha256=NULL
                 WHERE (binding_id,id)=(?,?)
                 SQL, [
                 $policy?->digest, $granted, $policy?->windowMs, $granted, $binding->id, $claim->jobId,
@@ -275,6 +282,7 @@ final readonly class PostgresWorkerStore implements WorkerStorage
             $now = self::clock($pdo);
             $delay = $outcome->retryDelayMs;
             $retry = $delay !== null && $delay > 0
+                && (!$row['manual_only'] || $previous === false)
                 && (int) $row['permits'] < $execution->postPermits
                 && (int) $row['preflights'] < $execution->preflightStarts
                 && $delay < self::horizon($row, $binding, $execution, $continuation, $uncertain) - $now;
@@ -286,13 +294,14 @@ final readonly class PostgresWorkerStore implements WorkerStorage
                 : ($retry ? 'retry_scheduled' : ($uncertain ? 'outcome_unknown' : 'needs_attention'));
             $finished = PostgresStorage::sql($pdo, <<<'SQL'
                 UPDATE vat_sdk_durable.jobs SET worker_state=?, uncertain=?::boolean, worker_reason=?,
-                    lease_owner=NULL, lease_until=NULL, due_at=clock_timestamp()+?::integer*interval '1 millisecond',
+                    lease_owner=NULL, lease_until=NULL,
+                    due_at=greatest(due_at,clock_timestamp()+?::integer*interval '1 millisecond'),
                     retry_ordinal=retry_ordinal+?::integer
                 WHERE (binding_id,id)=(?,?) AND lease_until > clock_timestamp()
                 RETURNING to_char(clock_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
                 SQL, [
                 $state, $uncertain && $receipt === null ? 'true' : 'false', $outcome->reason,
-                $retry ? $delay : 0, $retry ? 1 : 0, $binding->id, $claim->jobId,
+                min(max(0, $delay ?? 0), 2147483647), $retry ? 1 : 0, $binding->id, $claim->jobId,
             ])->fetchColumn();
             if ($finished === false) {
                 return false;
@@ -309,26 +318,40 @@ final readonly class PostgresWorkerStore implements WorkerStorage
                     throw new DurableException('corrupt_record');
                 }
                 ReceiptProof::validate($frozen->intent, $receipt);
-                $sealed = (object) [...get_object_vars($receipt), 'acceptedAt' => $finished];
-                $proof = ReceiptProof::digest(
+                self::writeReceipt(
+                    $pdo,
                     $binding,
                     $claim->jobId,
                     $attempt,
                     $claim->generation,
                     $claim->epoch,
                     $frozen->digest,
-                    $sealed,
+                    $receipt,
+                    $finished,
                 );
-                PostgresStorage::sql($pdo, <<<'SQL'
-                    INSERT INTO vat_sdk_durable.receipts
-                      (binding_id, job_id, attempt_id, proof_version, receipt_bytes, proof)
-                    VALUES (?,?,?,1,pg_catalog.decode(?,'hex'),?)
-                    SQL, [
-                    $binding->id, $claim->jobId, $attempt, bin2hex(CanonicalJson::encode($sealed)), $proof,
-                ]);
             }
             return true;
         });
+    }
+
+    /** @internal Save a validated receipt under the existing authoritative job and attempt locks. */
+    public static function writeReceipt(
+        #[SensitiveParameter] PDO $pdo,
+        #[SensitiveParameter] Binding $binding,
+        string $jobId,
+        string $attempt,
+        string $generation,
+        string $epoch,
+        string $requestDigest,
+        #[SensitiveParameter] stdClass $receipt,
+        string $acceptedAt,
+    ): void {
+        $sealed = (object) [...get_object_vars($receipt), 'acceptedAt' => $acceptedAt];
+        $proof = ReceiptProof::digest($binding, $jobId, $attempt, $generation, $epoch, $requestDigest, $sealed);
+        PostgresStorage::sql($pdo, <<<'SQL'
+            INSERT INTO vat_sdk_durable.receipts (binding_id, job_id, attempt_id, proof_version, receipt_bytes, proof)
+            VALUES (?,?,?,1,pg_catalog.decode(?,'hex'),?)
+            SQL, [$binding->id, $jobId, $attempt, bin2hex(CanonicalJson::encode($sealed)), $proof]);
     }
 
     /** @internal Verify retained receipt before exposing a dependency or repeat admission. */
@@ -336,7 +359,7 @@ final readonly class PostgresWorkerStore implements WorkerStorage
         #[SensitiveParameter] PDO $pdo,
         #[SensitiveParameter] Binding $binding,
         #[SensitiveParameter] array $job,
-        #[SensitiveParameter] SupplyIntent $intent,
+        #[SensitiveParameter] ?SupplyIntent $intent,
     ): string {
         $row = PostgresStorage::sql($pdo, <<<'SQL'
             SELECT r.proof_version, r.proof, pg_catalog.encode(r.receipt_bytes,'hex') AS bytes,
@@ -346,11 +369,22 @@ final readonly class PostgresWorkerStore implements WorkerStorage
             WHERE (r.binding_id,r.job_id)=(?,?)
             SQL, [$binding->id, $job['job_id']])->fetch(PDO::FETCH_ASSOC);
         try {
+            if (!in_array((int) $job['frozen_format'], [1, FrozenSupply::CURRENT_FORMAT], true)) {
+                throw new DurableException('unsupported_record');
+            }
             if (
                 $row === false || (int) $row['proof_version'] !== 1 || $row['outcome'] !== 'accepted'
                 || $row['request_sha256'] !== $job['frozen_sha256']
-                || !is_string($job['frozen_hex'])
-                || !hash_equals($row['request_sha256'], FrozenSupply::wireDigest($binding, hex2bin($job['frozen_hex'])))
+            ) {
+                throw new DurableException('corrupt_record');
+            }
+            if ($intent === null) {
+                RetainedJob::verify($binding, $job, $row['proof']);
+            } elseif (
+                !is_string($job['frozen_hex']) || !hash_equals(
+                    $row['request_sha256'],
+                    FrozenSupply::wireDigest($binding, hex2bin($job['frozen_hex'])),
+                )
             ) {
                 throw new DurableException('corrupt_record');
             }
@@ -366,7 +400,13 @@ final readonly class PostgresWorkerStore implements WorkerStorage
             ) {
                 throw new DurableException('corrupt_record');
             }
-            ReceiptProof::validate($intent, $receipt);
+            ReceiptProof::validateFacts(
+                $job['source_profile_id'],
+                $job['revision'],
+                $job['event_type'],
+                $job['supply_date'],
+                $receipt,
+            );
             $proof = ReceiptProof::digest(
                 $binding,
                 $job['job_id'],
@@ -380,13 +420,15 @@ final readonly class PostgresWorkerStore implements WorkerStorage
                 throw new DurableException('corrupt_record');
             }
             return $receipt->id;
+        } catch (DurableException $error) {
+            throw $error->reason === 'unsupported_record' ? $error : new DurableException('corrupt_record');
         } catch (\Exception) {
             throw new DurableException('corrupt_record');
         }
     }
 
-    /** First lock for every worker transaction, including claims and renewals. */
-    private static function guard(#[SensitiveParameter] PDO $pdo, Execution $execution): string
+    /** @internal First row lock for every worker or operational transition. */
+    public static function guard(#[SensitiveParameter] PDO $pdo, Execution $execution): string
     {
         $existing = $pdo->query(<<<'SQL'
             SELECT execution_digest FROM vat_sdk_durable.worker_configuration WHERE singleton FOR UPDATE
@@ -406,7 +448,8 @@ final readonly class PostgresWorkerStore implements WorkerStorage
         return $pdo->query('SELECT generation FROM vat_sdk_durable.store WHERE singleton')->fetchColumn();
     }
 
-    private static function lock(#[SensitiveParameter] PDO $pdo, Binding $binding, string $family, string $jobId): void
+    /** @internal Take the established binding, family and job locks in order. */
+    public static function lock(#[SensitiveParameter] PDO $pdo, Binding $binding, string $family, string $jobId): void
     {
         PostgresStorage::binding($pdo, $binding);
         $owned = PostgresStorage::sql($pdo, <<<'SQL'
@@ -422,7 +465,7 @@ final readonly class PostgresWorkerStore implements WorkerStorage
 
     private static function leased(#[SensitiveParameter] PDO $pdo, Claim $claim, Execution $execution): ?array
     {
-        if (self::guard($pdo, $execution) !== $claim->generation) {
+        if (self::guard($pdo, $execution) !== $claim->generation || PostgresStorage::recovery($pdo) !== null) {
             return null;
         }
         $binding = $claim->frozen->binding;
@@ -433,7 +476,8 @@ final readonly class PostgresWorkerStore implements WorkerStorage
             ? $row : null;
     }
 
-    private static function frozen(#[SensitiveParameter] PDO $pdo, Binding $binding, array $job): FrozenSupply
+    /** @internal Verify immutable wire bytes and resolve corrections only through a proven receipt. */
+    public static function frozen(#[SensitiveParameter] PDO $pdo, Binding $binding, array $job): FrozenSupply
     {
         $intent = PostgresStorage::verifyJob($binding, $job);
         $original = null;
@@ -445,17 +489,18 @@ final readonly class PostgresWorkerStore implements WorkerStorage
             ) {
                 throw new DurableException('invalid_sale_anchor');
             }
-            $sale = PostgresStorage::verifyJob($binding, $anchor);
+            $sale = $anchor['compacted_version'] === null ? PostgresStorage::verifyJob($binding, $anchor) : null;
+            $original = self::readReceipt($pdo, $binding, $anchor, $sale);
             if (
-                $intent->sourceProfileId !== $sale->sourceProfileId || $intent->currency !== $sale->currency
-                || $intent->supplyKind !== $sale->supplyKind || $sale->supplyDate > $intent->supplyDate
+                $intent->sourceProfileId !== $anchor['source_profile_id'] || $intent->currency !== $anchor['currency']
+                || $intent->supplyKind !== $anchor['supply_kind'] || $anchor['supply_date'] > $intent->supplyDate
             ) {
                 throw new DurableException('invalid_sale_anchor');
             }
-            $original = self::readReceipt($pdo, $binding, $anchor, $sale);
         }
         $retained = $job['frozen_hex'] === null ? null : hex2bin($job['frozen_hex']);
-        $frozen = new FrozenSupply($binding, $intent, $original, $retained);
+        $format = $retained === null ? FrozenSupply::CURRENT_FORMAT : (int) $job['frozen_format'];
+        $frozen = new FrozenSupply($binding, $intent, $original, $retained, $format);
         if ($retained !== null && !hash_equals($job['frozen_sha256'], $frozen->digest)) {
             throw new DurableException('corrupt_record');
         }
@@ -479,6 +524,9 @@ final readonly class PostgresWorkerStore implements WorkerStorage
         bool $uncertain,
     ): int {
         $age = (int) $row['admitted_ms'] + $execution->jobAgeMs;
+        if ($row['manual_only']) {
+            return $row['manual_request_sha256'] === $row['frozen_sha256'] ? min($age, (int) $row['manual_ms']) : 0;
+        }
         if (!$uncertain) {
             return $age;
         }
@@ -549,7 +597,16 @@ final readonly class PostgresWorkerStore implements WorkerStorage
         return $remaining > 0 ? $remaining : null;
     }
 
-    private static function clock(#[SensitiveParameter] PDO $pdo): int
+    /** @internal The binding row lock is already owned by the caller. */
+    public static function hold(#[SensitiveParameter] PDO $pdo, #[SensitiveParameter] Binding $binding): void
+    {
+        PostgresStorage::sql($pdo, <<<'SQL'
+            UPDATE vat_sdk_durable.bindings SET admission_held=true WHERE id=?
+            SQL, [$binding->id]);
+    }
+
+    /** @internal Authoritative store time in integer milliseconds. */
+    public static function clock(#[SensitiveParameter] PDO $pdo): int
     {
         return (int) $pdo->query('SELECT floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint')->fetchColumn();
     }

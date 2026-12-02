@@ -15,13 +15,30 @@ final class ReceiptProof
         #[SensitiveParameter] SupplyIntent $intent,
         #[SensitiveParameter] stdClass $body,
     ): void {
+        self::validateFacts(
+            $intent->sourceProfileId,
+            (string) $intent->revision,
+            $intent->eventType,
+            $intent->supplyDate,
+            $body,
+        );
+    }
+
+    /** @internal Validate against already verified immutable projections. */
+    public static function validateFacts(
+        string $sourceProfileId,
+        string $revision,
+        string $eventType,
+        string $supplyDate,
+        #[SensitiveParameter] stdClass $body,
+    ): void {
         if (
             !((($body->httpStatus ?? null) === 201 && ($body->result ?? null) === 'imported')
                 || (($body->httpStatus ?? null) === 200 && ($body->result ?? null) === 'duplicate'))
             || !is_string($body->id ?? null) || !SupplyIntent::isJobId($body->id)
-            || ($body->sourceProfileId ?? null) !== $intent->sourceProfileId
-            || ($body->revision ?? null) !== (string) $intent->revision
-            || ($body->eventType ?? null) !== $intent->eventType || ($body->supplyDate ?? null) !== $intent->supplyDate
+            || ($body->sourceProfileId ?? null) !== $sourceProfileId
+            || ($body->revision ?? null) !== $revision
+            || ($body->eventType ?? null) !== $eventType || ($body->supplyDate ?? null) !== $supplyDate
             || !is_string($body->sourceId ?? null) || $body->sourceId === ''
             || ($body->provenance ?? null) !== 'api_committed_supply/v1'
         ) {

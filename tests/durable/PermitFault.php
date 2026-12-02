@@ -17,6 +17,18 @@ final class PermitFault extends PDO
     private ?string $transition = null;
     public stdClass $fault;
 
+    public function exec(string $statement): int|false
+    {
+        $result = parent::exec($statement);
+        if (
+            $this->fault->mode === 'migration-interruption'
+            && str_starts_with($statement, 'ALTER TABLE vat_sdk_durable.store ADD COLUMN recovery_id')
+        ) {
+            stopSelf($this->fault->marker);
+        }
+        return $result;
+    }
+
     public function prepare(string $query, array $options = []): PDOStatement|false
     {
         $transitions = [
@@ -29,9 +41,11 @@ final class PermitFault extends PDO
                 $this->transition = $name;
             }
         }
-        $target = $this->fault->mode === 'renew-pause'
-            ? 'UPDATE vat_sdk_durable.jobs SET lease_until='
-            : 'INSERT INTO vat_sdk_durable.dispatch_attempts';
+        $target = match ($this->fault->mode) {
+            'renew-pause' => 'UPDATE vat_sdk_durable.jobs SET lease_until=',
+            'quarantine-pause' => 'UPDATE vat_sdk_durable.bindings SET admission_held=true',
+            default => 'INSERT INTO vat_sdk_durable.dispatch_attempts',
+        };
         if (str_contains($query, $target)) {
             $this->selected = true;
         }
@@ -61,7 +75,7 @@ final class PermitFault extends PDO
             return parent::commit();
         }
         $this->fault->used = true;
-        if ($this->fault->mode === 'renew-pause') {
+        if (in_array($this->fault->mode, ['renew-pause', 'quarantine-pause'], true)) {
             stopSelf($this->fault->marker);
             return parent::commit();
         }
