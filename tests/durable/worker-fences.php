@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace VatEngine\DurableQualification;
 
-use VatEngine\Durable\Outcome;
+use PDO;
 use VatEngine\Durable\Delivery;
+use VatEngine\Durable\Outcome;
 use VatEngine\Durable\SupplyIntent;
 use VatEngine\Durable\Worker;
+use VatEngine\DurablePostgres\PostgresStorage;
 
 // All signals target a child process owned by this disposable qualification.
 foreach (['after-grant', 'before-io', 'after-handoff'] as $phase) {
@@ -238,6 +240,75 @@ check(
 usleep(120_000);
 check($worker($binding)->runOnce() && $state($queued->jobId)['worker_state'] === 'delivered', 'unsent job recovers');
 echo "graceful drain before preflight or permit consumption left unsent work recoverable\n";
+
+$binding = $enroll('drain-at-commit-acknowledgement');
+$queued = $storage->enqueue($binding, namedSale($rawSale, 'stopped-at-permit-acknowledgement'));
+$fault = (object) [
+    'mode' => 'observe-commit', 'used' => false,
+    'afterCommit' => static function () use (&$controlled): void {
+        $controlled->stop();
+    },
+];
+$stopAfterCommit = new PostgresStorage(static function () use ($database, $fault): PDO {
+    $pdo = connect(PermitFault::class, role: 'vat_php09_runtime', database: $database);
+    $pdo->fault = $fault;
+    return $pdo;
+}, $database, STORE);
+$controlled = new Worker(
+    $stopAfterCommit->workerStore(),
+    [$binding],
+    static fn(): string => 'synthetic-key-one',
+    static fn(): bool => true,
+    $execution,
+    adapter: $adapter,
+);
+$plan($binding, $receipt($vectors['sale']->responses->accepted));
+$before = count($traffic());
+check($controlled->runOnce() && $fault->used && $controlled->drained(), 'stop at actual permit COMMIT acknowledgement');
+$deferred = $state($queued->jobId);
+check(
+    $deferred['worker_state'] === 'retry_scheduled' && $deferred['permits'] === 1 && !$deferred['uncertain']
+    && $deferred['lease_owner'] === null && count($traffic()) === $before,
+    'confirmed unconsumed permit stayed charged, cleanly released ownership and made no POST',
+);
+usleep(120_000);
+check($worker($binding)->runOnce() && $state($queued->jobId)['worker_state'] === 'delivered', 'fresh worker recovers');
+check($state($queued->jobId)['permits'] === 2 && count($traffic()) === $before + 1, 'fresh permit sends exactly once');
+echo "cooperative stop at confirmed permit COMMIT retained the unsent job without uncertainty\n";
+
+$binding = $enroll('unqualified-native-admission');
+$intent = namedSale($rawSale, 'not-claimed-on-unsupported-native-runtime');
+$queued = $storage->enqueue($binding, $intent);
+$config = "$directory/unqualified-native.json";
+file_put_contents($config, json_encode([
+    'phase' => 'unqualified-native',
+    'base' => $base,
+    'context' => $binding->identity()['contextId'],
+    'reference' => $binding->credentialReference(),
+    'database' => $database,
+    'execution' => get_object_vars($execution),
+    'marker' => "$directory/unqualified-native.ready",
+], JSON_THROW_ON_ERROR));
+$before = count($traffic(false));
+$untouched = $state($queued->jobId);
+$process = proc_open(
+    [PHP_BINARY, '-d', 'disable_functions=curl_version', __DIR__ . '/worker-child.php', $config],
+    [1 => STDOUT, 2 => STDERR],
+    $pipes,
+);
+check(is_resource($process) && proc_close($process) === 0, 'unqualified runtime throws a sanitized worker reason');
+check(
+    $untouched['lease_epoch'] === '0' && $untouched['preflights'] === 0 && $untouched['permits'] === 0
+    && $state($queued->jobId) === $untouched && count($traffic(false)) === $before,
+    'unqualified native runtime created no claim, preflight charge, permit or dispatch',
+);
+check($storage->enqueue($binding, $intent)->jobId === $queued->jobId, 'unqualified profile preserved queued job');
+$plan($binding, $receipt($vectors['sale']->responses->accepted));
+check(
+    $worker($binding)->runOnce() && $state($queued->jobId)['worker_state'] === 'delivered',
+    'qualified profile works',
+);
+echo "unsupported Direct native capability failed before queue admission with zero claims or dispatches\n";
 
 foreach (['preflight' => 0, 'send' => 1] as $position => $permits) {
     $phase = 'resolver-exhaustion-' . $position;

@@ -31,7 +31,7 @@ final class Delivery
     public function __construct(
         #[SensitiveParameter] private readonly Claim $claim,
         #[SensitiveParameter] string $key,
-        #[SensitiveParameter] ?CurlAdapter $adapter,
+        #[SensitiveParameter] CurlAdapter $adapter,
         private readonly Execution $execution,
     ) {
         $binding = $claim->frozen->binding->identity();

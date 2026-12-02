@@ -16,6 +16,7 @@ final class Worker
     private bool $active = false;
     private bool $running = false;
     private ?int $drainUntil = null;
+    private readonly CurlAdapter $adapter;
 
     /**
      * @param non-empty-list<Binding> $bindings
@@ -30,12 +31,12 @@ final class Worker
         #[SensitiveParameter] private readonly Closure $supervisorAllowsWork,
         private readonly Execution $execution = new Execution(),
         private readonly ?Continuation $continuation = null,
-        #[SensitiveParameter] private readonly ?CurlAdapter $adapter = null,
+        #[SensitiveParameter] ?CurlAdapter $adapter = null,
         #[SensitiveParameter] private readonly ?Closure $diagnostic = null,
     ) {
         if (
             PHP_SAPI !== 'cli' || PHP_OS_FAMILY !== 'Linux' || PHP_INT_SIZE !== 8
-            || !extension_loaded('curl') || $bindings === [] || count($bindings) > 1024
+            || $bindings === [] || count($bindings) > 1024
         ) {
             throw new DurableException('unsupported_worker');
         }
@@ -52,6 +53,16 @@ final class Worker
         ) {
             throw new DurableException('invalid_continuation');
         }
+        try {
+            $native = $adapter ?? new CurlAdapter();
+            $qualified = $native->isQualified();
+        } catch (Throwable) {
+            throw new DurableException('worker_transport_unqualified');
+        }
+        if (!$qualified) {
+            throw new DurableException('worker_transport_unqualified');
+        }
+        $this->adapter = $native;
     }
 
     /** Start polling in the current process. The application supervisor owns process replacement. */
@@ -231,9 +242,11 @@ final class Worker
                 return [null, null];
             }
             $projected = $t0 + ($remaining - $this->execution->clockAllowanceMs) * 1_000_000;
-            if ($cancel() || hrtime(true) >= min($projected, $cut, $deadline)) {
+            if (hrtime(true) >= min($projected, $cut, $deadline)) {
                 return [null, $attempt];
             }
+            // A timely committed permit reaches the bridge even on cooperative stop. The bridge checks
+            // cancellation before consumption and can affirmatively classify the request as unsent.
             return [min($projected, $deadline), $attempt];
         }
         return [null, null];

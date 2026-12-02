@@ -138,9 +138,10 @@ $traffic = static function (bool $posts = true) use ($directory): array {
         : $rows;
 };
 $state = static function (string $job) use ($pdo): array {
-    $statement = $pdo->prepare(
-        'SELECT worker_state, preflights, permits, uncertain, due_at, lease_owner FROM vat_sdk_durable.jobs WHERE id=?',
-    );
+    $statement = $pdo->prepare(<<<'SQL'
+        SELECT worker_state, preflights, permits, uncertain, due_at, lease_owner, lease_epoch::text
+        FROM vat_sdk_durable.jobs WHERE id=?
+        SQL);
     $statement->execute([$job]);
     return $statement->fetch(PDO::FETCH_ASSOC);
 };

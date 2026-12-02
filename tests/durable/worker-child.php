@@ -79,6 +79,17 @@ if ($options['phase'] === 'claim-probe') {
     check($store->workerStore()->claim([$binding], $execution, null) === null, 'renewed slot remained occupied');
     return;
 }
+if ($options['phase'] === 'unqualified-native') {
+    check(extension_loaded('curl') && !function_exists('curl_version'), 'isolated unavailable native capability query');
+    rejects('worker_transport_unqualified', static fn() => new Worker(
+        $store->workerStore(),
+        [$binding],
+        static fn(): string => throw new \RuntimeException('credential resolution must not run'),
+        static fn(): bool => true,
+        $execution,
+    ));
+    return;
+}
 $paused = false;
 $admission = static function () use ($options, &$paused): bool {
     if (!$paused && $options['phase'] === 'before-io') {

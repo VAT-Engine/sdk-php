@@ -59,7 +59,7 @@ $worker = new Worker(
 $worker->start();
 ```
 
-The credential provider must enforce the supplied absolute monotonic deadline. It returns an ephemeral key for the exact reference. Use the qualified 64-bit Linux CLI profile and Direct SDK cURL resolver safeguards. The supervisor must bound connection and client I/O stalls, keep clocks within the qualified allowance and fence workers before a host suspend, restore or unsupported clock event. Start fresh workers after verified reconciliation. A local lease cannot recall an in-flight HTTP request.
+The credential provider must enforce the supplied absolute monotonic deadline. It returns an ephemeral key for the exact reference. Use the qualified 64-bit Linux CLI profile and Direct SDK cURL resolver safeguards. Worker construction rejects an unqualified Direct cURL runtime with `worker_transport_unqualified` before any queue work. The supervisor must bound connection and client I/O stalls, keep clocks within the qualified allowance and fence workers before a host suspend, restore or unsupported clock event. Start fresh workers after verified reconciliation. A local lease cannot recall an in-flight HTTP request.
 
 When the worker detects an exhausted Direct resolver budget, `start()` stops claiming and returns. The current job follows the existing retry and fencing rules. `stopReason()` returns `resolver_budget_exhausted`, and the same reason goes to the optional sanitized diagnostic observer. Replace the exhausted CLI process to restore claims.
 
