@@ -1,0 +1,314 @@
+<?php
+
+declare(strict_types=1);
+
+namespace VatEngine\DurablePostgres;
+
+use Closure;
+use PDO;
+use PDOStatement;
+use SensitiveParameter;
+use VatEngine\Durable\Binding;
+use VatEngine\Durable\DurableException;
+use VatEngine\Durable\Enqueued;
+use VatEngine\Durable\Storage;
+use VatEngine\Durable\SupplyIntent;
+
+/** Application-owned queue admission. Construct with a factory for the independently trusted primary. */
+final class PostgresStorage implements Storage
+{
+    private readonly Transactions $transactions;
+
+    /** @param Closure(): PDO $connection exclusive, nonpersistent connection to the qualified primary */
+    public function __construct(
+        #[SensitiveParameter] Closure $connection,
+        #[SensitiveParameter] string $expectedDatabase,
+        #[SensitiveParameter] private readonly string $expectedStoreId,
+    ) {
+        if ($expectedDatabase === '' || !SupplyIntent::isJobId($expectedStoreId)) {
+            throw new DurableException('invalid_store_identity');
+        }
+        $this->transactions = new Transactions($connection, $expectedDatabase, $expectedStoreId);
+    }
+
+    /** Explicit v1 bootstrap. A pre-existing store must already have exactly the expected identity and version. */
+    public function migrate(): void
+    {
+        $this->transactions->owned(function (PDO $pdo): void {
+            $pdo->query('SELECT pg_catalog.pg_advisory_xact_lock(917517, 1)')->closeCursor();
+            $absent = $pdo->query(
+                "SELECT (pg_catalog.to_regnamespace('vat_sdk_durable') IS NULL)::text",
+            )->fetchColumn();
+            if ($absent === 'true') {
+                $migration = file_get_contents(__DIR__ . '/../migrations/001.sql');
+                if ($migration === false || $pdo->exec($migration) === false) {
+                    throw new DurableException('migration_failed');
+                }
+                self::sql($pdo, <<<'SQL'
+                    INSERT INTO vat_sdk_durable.store (store_id, schema_version, contract_sha256) VALUES (?, 1, ?)
+                    SQL, [$this->expectedStoreId, SupplyIntent::CONTRACT_SHA256]);
+            }
+            $this->transactions->requireStore($pdo);
+        }, bootstrap: true);
+    }
+
+    public function enroll(#[SensitiveParameter] Binding $binding): void
+    {
+        $this->transactions->owned(static function (PDO $pdo) use ($binding): void {
+            $identity = $binding->identity();
+            self::sql($pdo, <<<'SQL'
+                INSERT INTO vat_sdk_durable.bindings
+                    (id, base_url, context_id, environment, credential_ref, capacity)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT (id) DO NOTHING
+                SQL, [
+                $binding->id, $identity['baseUrl'], $identity['contextId'], $identity['environment'],
+                $binding->credentialReference(), $binding->capacity,
+            ]);
+            self::binding($pdo, $binding);
+        });
+    }
+
+    public function enqueue(#[SensitiveParameter] Binding $binding, #[SensitiveParameter] SupplyIntent $intent): Enqueued
+    {
+        return $this->transactions->owned(
+            static fn(PDO $pdo): Enqueued => self::admit($pdo, $binding, $intent, false),
+        );
+    }
+
+    /** The caller owns the outer transaction and must preserve local durability through COMMIT. */
+    public function enqueueWithin(
+        #[SensitiveParameter] PDO $transaction,
+        #[SensitiveParameter] Binding $binding,
+        #[SensitiveParameter] SupplyIntent $intent,
+    ): Enqueued {
+        return $this->transactions->caller(
+            $transaction,
+            static fn(PDO $pdo): Enqueued => self::admit($pdo, $binding, $intent, true),
+        );
+    }
+
+    private static function admit(
+        #[SensitiveParameter] PDO $pdo,
+        #[SensitiveParameter] Binding $binding,
+        #[SensitiveParameter] SupplyIntent $intent,
+        bool $provisional,
+    ): Enqueued {
+        $retained = self::binding($pdo, $binding);
+        $series = self::series($pdo, $binding, $intent);
+        $id = $series['id'];
+        $family = $series['family_id'];
+        if (
+            $series['event_type'] !== $intent->eventType || $series['sale_job_id'] !== $intent->saleJobId
+            || ($intent->saleJobId === null && $family !== $id)
+        ) {
+            throw new DurableException('series_conflict');
+        }
+
+        // Derive the guard from the verified original sale before taking a family lock.
+        if ($intent->saleJobId !== null && $family !== self::originalFamily($pdo, $binding, $intent)) {
+            throw new DurableException('corrupt_record');
+        }
+        $lockedFamily = self::sql($pdo, <<<'SQL'
+            SELECT id FROM vat_sdk_durable.sale_families WHERE binding_id = ? AND id = ? FOR UPDATE
+            SQL, [$binding->id, $family])->fetchColumn();
+        if ($lockedFamily !== $family) {
+            throw new DurableException('corrupt_record');
+        }
+
+        $digest = $intent->digest($binding);
+        $existing = self::job($pdo, $binding, 'j.series_id = ? AND j.revision = ?', [$id, (string) $intent->revision]);
+        if ($existing !== false) {
+            self::verifyJob($binding, $existing);
+            if (!hash_equals($existing['intent_sha256'], $digest)) {
+                throw new DurableException('revision_conflict');
+            }
+            return new Enqueued($existing['job_id'], $existing['state'], true, $provisional);
+        }
+        if ($series['dispatch_high_water'] !== null && $intent->revision <= (int) $series['dispatch_high_water']) {
+            throw new DurableException('revision_below_dispatch_watermark');
+        }
+        if ($retained >= $binding->capacity) {
+            throw new DurableException('capacity_exhausted');
+        }
+        $jobId = self::uuid();
+        $body = $intent->canonicalBody();
+        self::sql($pdo, <<<'SQL'
+            INSERT INTO vat_sdk_durable.jobs (
+                binding_id, id, series_id, revision, state, currency, supply_kind, supply_date,
+                envelope_version, comparison_version, normalization_version, serializer_version, wire_version,
+                contract_sha256, intent_sha256, body_sha256, body_bytes
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 1, 1, 1, ?, ?, ?, pg_catalog.decode(?, 'hex'))
+            SQL, [
+            $binding->id, $jobId, $id, (string) $intent->revision, $intent->initialState, $intent->currency,
+            $intent->supplyKind, $intent->supplyDate, SupplyIntent::CONTRACT_SHA256, $digest, hash('sha256', $body),
+            bin2hex($body),
+        ]);
+        self::sql($pdo, 'UPDATE vat_sdk_durable.bindings SET retained = retained + 1 WHERE id = ?', [$binding->id]);
+        return new Enqueued($jobId, $intent->initialState, false, $provisional);
+    }
+
+    private static function binding(#[SensitiveParameter] PDO $pdo, #[SensitiveParameter] Binding $binding): int
+    {
+        $row = self::sql($pdo, <<<'SQL'
+            SELECT base_url, context_id, environment, credential_ref, capacity, retained
+            FROM vat_sdk_durable.bindings WHERE id = ? FOR UPDATE
+            SQL, [$binding->id])->fetch(PDO::FETCH_ASSOC);
+        if ($row === false) {
+            throw new DurableException('binding_not_enrolled');
+        }
+        $identity = $binding->identity();
+        if (
+            $row['base_url'] !== $identity['baseUrl'] || $row['context_id'] !== $identity['contextId']
+            || $row['environment'] !== $identity['environment'] || $row['credential_ref'] !== $binding->credentialReference()
+            || (int) $row['capacity'] !== $binding->capacity
+        ) {
+            throw new DurableException('binding_conflict');
+        }
+        return (int) $row['retained'];
+    }
+
+    /** @return array<string, mixed> */
+    private static function series(
+        #[SensitiveParameter] PDO $pdo,
+        #[SensitiveParameter] Binding $binding,
+        #[SensitiveParameter] SupplyIntent $intent,
+    ): array {
+        $key = [
+            $binding->id, $intent->sourceProfileId, $intent->orderReference, $intent->lineReference,
+            $intent->eventReference ?? '',
+        ];
+        $select = <<<'SQL'
+            SELECT id, event_type, sale_job_id, family_id, dispatch_high_water::text
+            FROM vat_sdk_durable.series
+            WHERE binding_id = ? AND source_profile_id = ? AND order_ref = ? AND line_ref = ? AND event_ref = ?
+            FOR UPDATE
+            SQL;
+        $existing = self::sql($pdo, $select, $key)->fetch(PDO::FETCH_ASSOC);
+        if ($existing !== false) {
+            return $existing;
+        }
+
+        $id = self::uuid();
+        $family = $intent->saleJobId === null ? $id : self::originalFamily($pdo, $binding, $intent);
+        $inserted = self::sql($pdo, <<<'SQL'
+            INSERT INTO vat_sdk_durable.series (
+                binding_id, source_profile_id, order_ref, line_ref, event_ref, id, event_type, sale_job_id, family_id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (binding_id, source_profile_id, order_ref, line_ref, event_ref) DO NOTHING
+            SQL, [...$key, $id, $intent->eventType, $intent->saleJobId, $family]);
+        if ($inserted->rowCount() === 1 && $intent->saleJobId === null) {
+            self::sql($pdo, 'INSERT INTO vat_sdk_durable.sale_families (binding_id, id) VALUES (?, ?)', [$binding->id, $id]);
+        }
+        $winner = self::sql($pdo, $select, $key)->fetch(PDO::FETCH_ASSOC);
+        if ($winner === false) {
+            throw new DurableException('unverified_series');
+        }
+        return $winner;
+    }
+
+    private static function originalFamily(
+        #[SensitiveParameter] PDO $pdo,
+        #[SensitiveParameter] Binding $binding,
+        #[SensitiveParameter] SupplyIntent $intent,
+    ): string {
+        $sale = self::job($pdo, $binding, 'j.id = ?', [$intent->saleJobId]);
+        if ($sale === false || $sale['event_type'] !== 'sale') {
+            throw new DurableException('invalid_sale_anchor');
+        }
+        $original = self::verifyJob($binding, $sale);
+        if (
+            $original->sourceProfileId !== $intent->sourceProfileId || $original->currency !== $intent->currency
+            || $original->supplyKind !== $intent->supplyKind || $original->supplyDate > $intent->supplyDate
+        ) {
+            throw new DurableException('invalid_sale_anchor');
+        }
+        return $sale['family_id'];
+    }
+
+    /**
+     * @param list<?string> $identity
+     * @return array<string, mixed>|false
+     */
+    private static function job(
+        #[SensitiveParameter] PDO $pdo,
+        #[SensitiveParameter] Binding $binding,
+        string $predicate,
+        #[SensitiveParameter] array $identity,
+    ): array|false {
+        $query = <<<'SQL'
+            SELECT j.id AS job_id, j.revision::text, j.state, j.currency, j.supply_kind,
+                   pg_catalog.to_char(j.supply_date, 'YYYY-MM-DD') AS supply_date,
+                   j.envelope_version, j.comparison_version, j.normalization_version, j.serializer_version,
+                   j.wire_version, j.contract_sha256, j.intent_sha256, j.body_sha256,
+                   pg_catalog.encode(j.body_bytes, 'hex') AS body_hex,
+                   s.source_profile_id::text, s.order_ref, s.line_ref, s.event_ref, s.event_type,
+                   s.sale_job_id, s.family_id, s.id AS series_id
+            FROM vat_sdk_durable.jobs j JOIN vat_sdk_durable.series s
+                ON s.binding_id = j.binding_id AND s.id = j.series_id
+            WHERE j.binding_id = ? AND
+            SQL;
+        return self::sql($pdo, $query . ' ' . $predicate, [$binding->id, ...$identity])->fetch(PDO::FETCH_ASSOC);
+    }
+
+    /** @param array<string, mixed> $row */
+    private static function verifyJob(#[SensitiveParameter] Binding $binding, #[SensitiveParameter] array $row): SupplyIntent
+    {
+        foreach (['envelope', 'comparison', 'normalization', 'serializer', 'wire'] as $version) {
+            if ((string) $row[$version . '_version'] !== '1') {
+                throw new DurableException('unsupported_record');
+            }
+        }
+        if ($row['contract_sha256'] !== SupplyIntent::CONTRACT_SHA256) {
+            throw new DurableException('unsupported_record');
+        }
+        $hex = $row['body_hex'];
+        $body = strlen($hex) <= 2 * SupplyIntent::MAX_BYTES && strlen($hex) % 2 === 0
+            && preg_match('/\A[0-9a-f]+\z/D', $hex)
+            ? hex2bin($hex)
+            : false;
+        if ($body === false || !hash_equals($row['body_sha256'], hash('sha256', $body))) {
+            throw new DurableException('corrupt_record');
+        }
+        try {
+            $intent = SupplyIntent::fromJson($body, $row['sale_job_id']);
+        } catch (DurableException) {
+            throw new DurableException('corrupt_record');
+        }
+        if (
+            $intent->canonicalBody() !== $body || !hash_equals($row['intent_sha256'], $intent->digest($binding))
+            || $intent->sourceProfileId !== $row['source_profile_id'] || $intent->orderReference !== $row['order_ref']
+            || $intent->lineReference !== $row['line_ref'] || ($intent->eventReference ?? '') !== $row['event_ref']
+            || $intent->eventType !== $row['event_type'] || (string) $intent->revision !== $row['revision']
+            || $intent->currency !== $row['currency'] || $intent->supplyKind !== $row['supply_kind']
+            || $intent->supplyDate !== $row['supply_date'] || $intent->initialState !== $row['state']
+            || ($intent->saleJobId === null && $row['family_id'] !== $row['series_id'])
+        ) {
+            throw new DurableException('corrupt_record');
+        }
+        return $intent;
+    }
+
+    /** @param list<int|string|null> $parameters */
+    private static function sql(
+        #[SensitiveParameter] PDO $pdo,
+        string $query,
+        #[SensitiveParameter] array $parameters,
+    ): PDOStatement {
+        $statement = $pdo->prepare($query);
+        if ($statement === false || !$statement->execute($parameters)) {
+            throw new DurableException('storage_failure');
+        }
+        return $statement;
+    }
+
+    private static function uuid(): string
+    {
+        $octets = random_bytes(16);
+        $octets[6] = chr((ord($octets[6]) & 15) | 64);
+        $octets[8] = chr((ord($octets[8]) & 63) | 128);
+        $hex = bin2hex($octets);
+        return substr($hex, 0, 8) . '-' . substr($hex, 8, 4) . '-' . substr($hex, 12, 4) . '-'
+            . substr($hex, 16, 4) . '-' . substr($hex, 20);
+    }
+}

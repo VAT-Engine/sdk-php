@@ -1,0 +1,16 @@
+{
+    "name": "vat-engine/durable",
+    "description": "Opt-in persistent supply intent for the VAT Engine PHP SDK",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": ">=8.3 <8.7",
+        "php-64bit": ">=8.3 <8.7",
+        "vat-engine/sdk": "0.1.0-RC1"
+    },
+    "autoload": {
+        "psr-4": {
+            "VatEngine\\Durable\\": "src/"
+        }
+    }
+}

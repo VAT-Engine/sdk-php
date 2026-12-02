@@ -1,0 +1,18 @@
+{
+    "name": "vat-engine/durable-postgres",
+    "description": "Application-owned PostgreSQL storage for VAT Engine durable supply intent",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": ">=8.3 <8.7",
+        "php-64bit": ">=8.3 <8.7",
+        "ext-pdo": "*",
+        "ext-pdo_pgsql": "*",
+        "vat-engine/durable": "^0.1.0-alpha.1"
+    },
+    "autoload": {
+        "psr-4": {
+            "VatEngine\\DurablePostgres\\": "src/"
+        }
+    }
+}

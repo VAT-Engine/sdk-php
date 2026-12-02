@@ -2,7 +2,7 @@
 
 ## Status and source
 
-PHP-00 through PHP-07, including PHP-04W, are complete within their reviewed scopes. Direct PHP Gate A is accepted for the pinned CORE release scope. PHP-08 through PHP-12 are planned. Gate A covers the Direct client and Gate B covers optional durable delivery. Each gate has separate acceptance and release decisions.
+PHP-00 through PHP-07, including PHP-04W, are complete within their reviewed scopes. Direct PHP Gate A is accepted for the pinned CORE release scope. PHP-08 architecture is accepted. PHP-09 storage admission is under review and PHP-10 through PHP-12 are planned. Gate A covers the Direct client and Gate B covers optional durable delivery. Each gate has separate acceptance and release decisions.
 
 The public CORE baseline is API 1.0.0, 55 operations on 51 paths and 14 logical SDK modules. The published OpenAPI was checked on 30 November 2026 against SHA-256 `d77c47d69b3bc81b1e169265e12b0d3304e8cef40865b2f0f90432242326e127`. Use the neutral bundle, policy, fixture bytes and standalone verification tooling from the accepted JavaScript source at `2e7765abd7c7acc9a70d558ba9fc7eeb2796d943`. Its durable v1 compatibility identity `55486627750498566b07bfb09941ffaea5772fe06657879ce6793c86f8d0502e` is separate. PHP verifies and accepts its own packages and hosted behavior. [Published OpenAPI](https://vat-engine.app/openapi.yaml) · [Approved bundle](https://github.com/VAT-Engine/sdk-js/tree/2e7765abd7c7acc9a70d558ba9fc7eeb2796d943/contract) · [JS plan and evidence](https://github.com/VAT-Engine/sdk-js/blob/2e7765abd7c7acc9a70d558ba9fc7eeb2796d943/MD/IMPLEMENTATION_PLAN.md)
 
@@ -122,13 +122,15 @@ Depends on approved Gate A baseline and separate authorization. Evaluate Postgre
 
 **Exit.** versioned conformance and fault fixtures cover concurrent enqueue, identity and dependency conflicts, lost acknowledgements, normalization, restart and upgrades. Independently review adapter guarantee evidence, execution budgets, retention and cross-language compatibility criteria before implementation.
 
-**Prepared for independent review.** [ADR 0001](decisions/0001-durable-delivery.md) adopts the accepted JavaScript storage and supply invariants for application-owned PostgreSQL 18, PDO transactions and a bounded supervised PHP CLI worker. The [PHP execution profile](../contract/durable/php/v1/README.md) maps all 33 neutral scenarios to later PHP runtime qualification. The original intent, wire, reference and fault fixtures remain byte-identical to the accepted neutral bundle. The PHP-08 amendments define effective PostgreSQL commit durability and the single-use dispatch deadline for a continuously running, supervised Linux worker. Review both amendments before authorizing PHP-09.
+**Accepted.** [ADR 0001](decisions/0001-durable-delivery.md) adopts the accepted JavaScript storage and supply invariants for application-owned PostgreSQL 18, PDO transactions and a bounded supervised PHP CLI worker. The [PHP execution profile](../contract/durable/php/v1/README.md) maps all 33 neutral scenarios to later PHP runtime qualification. The original intent, wire, reference and fault fixtures remain byte-identical to the accepted neutral bundle. The PHP-08 amendments define effective PostgreSQL commit durability and the single-use dispatch deadline for a continuously running, supervised Linux worker. Both amendments were independently accepted and verified after integration in [SDK #12](https://github.com/VAT-Engine/sdk-php/pull/12).
 
 ### PHP-09 · Persistent storage and idempotent enqueue
 
 Depends on PHP-08 ADRs. Implement isolated package and storage foundations, versioned schema and atomic dedupe, immutable original-sale and series integrity, trusted enrollment, exact intent and application-owned transactions. Recover committed-but-unacknowledged enqueue and retain comparison identities and dependency facts. Provide an outbox example with transaction-time facts and no memory substitute.
 
 **Exit.** real PostgreSQL integration verifies capacity, conflicting same revision, restart, transaction rollback, local commit loss, dependency isolation and no POST during enqueue. Independent review covers migrations, lock order, archives and fixtures.
+
+**Implementation for review.** The opt-in [Durable package](../packages/durable/README.md) captures exact immutable intent. The [PostgreSQL adapter](../packages/durable-postgres/README.md) owns versioned admission, transactional deduplication and recovery. The [packed consumer suite](../tests/durable/run.sh) runs with a disposable PostgreSQL 18 primary.
 
 ### PHP-10 · Worker, retries and dependencies
 

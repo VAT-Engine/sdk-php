@@ -1,0 +1,37 @@
+name: Durable PostgreSQL admission
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  enqueue:
+    name: PostgreSQL 18 / PHP ${{ matrix.php }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.3', '8.4', '8.5', '8.6']
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+          tools: none
+          extensions: pdo_pgsql, zip
+        env:
+          fail-fast: true
+      - run: bash scripts/install-composer.sh
+      - run: |
+          php -v
+          find packages tests/durable -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+          tests/durable/run.sh
