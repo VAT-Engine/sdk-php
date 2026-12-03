@@ -1,6 +1,7 @@
 # PHP SDK guide
 
-- [Installation](#install-from-local-archives)
+- [Install from local archives](#install-from-local-archives)
+- [Evaluate the Direct branch from Packagist](#evaluate-the-direct-branch-from-packagist)
 - [Runtime and transport](#runtime-and-transport)
 - [Authentication and context](#authentication-and-context)
 - [Types and financial precision](#types-and-financial-precision)
@@ -9,7 +10,7 @@
 
 ## Install from local archives
 
-Packagist publication is pending. Use the exact ZIPs and checksums from your approved release handoff. The qualified versions are `vat-engine/sdk@0.1.0-RC1`, `vat-engine/durable@0.1.0-alpha.2`, and `vat-engine/durable-postgres@0.1.0-alpha.2`. Each approval applies to the identified archive bytes.
+Use the exact ZIPs and checksums from your approved release handoff. Tagged Packagist releases of these versions are pending. The qualified versions are `vat-engine/sdk@0.1.0-RC1`, `vat-engine/durable@0.1.0-alpha.2`, and `vat-engine/durable-postgres@0.1.0-alpha.2`. Each approval applies to the identified archive bytes.
 
 In a standalone consumer project, first verify the ZIP against the supplied checksum manifest. Add a Composer [package repository](https://getcomposer.org/doc/05-repositories.md#package) to the application. Substitute the absolute ZIP path, and merge entries into an existing manifest carefully.
 
@@ -53,6 +54,17 @@ composer check-platform-reqs
 The example disables Packagist for a fresh offline project containing only qualified ZIP dependencies. For the optional packages, add their exact versions and ZIPs to the same application's repositories. Copy `name`, `type`, `require` and `autoload` from each verified ZIP's `composer.json`. Require both optional packages at `0.1.0-alpha.2` alongside Direct. See the [executable examples](../examples/README.md).
 
 After the relevant versions are independently confirmed available on Packagist, use normal Composer resolution with the verified versions and review the resulting lockfile. Local package repositories take precedence and should be removed when switching to the verified registry distribution.
+
+## Evaluate the Direct branch from Packagist
+
+[vat-engine/sdk on Packagist](https://packagist.org/packages/vat-engine/sdk) lists `dev-main` for the public GitHub `main` branch. To evaluate it, explicitly opt in from a separate Composer project:
+
+```sh
+composer --no-plugins --no-scripts require 'vat-engine/sdk:dev-main' --prefer-dist
+composer check-platform-reqs
+```
+
+Check the resolved source commit and keep the resulting `composer.lock` for repeatable installs. An update can select a newer commit. The published branch and the checksummed qualified RC ZIP have distinct artifact identities. Continue to use the qualified ZIPs for the exact RC and alpha versions listed above. The two optional packages are pending registry registration.
 
 ## Runtime and transport
 

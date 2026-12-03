@@ -2,7 +2,7 @@
 
 | What you see | Check |
 | --- | --- |
-| Composer cannot resolve an SDK package | Use the verified local ZIP and its matching package declaration. Packagist publication is pending. Check PHP width and extensions with `composer check-platform-reqs`. |
+| Composer cannot resolve an SDK package | Use the verified local ZIP and its matching package declaration. Direct is listed as `dev-main`. Tagged releases and optional packages are pending. Check PHP width and extensions with `composer check-platform-reqs`. |
 | `curl_unavailable` or `unsupported_web_profile` | Check the actual SAPI, ext-curl, libcurl capabilities, runtime profile and [native update procedure](NATIVE_RUNTIME_UPDATES.md). Use a qualified process rather than disabling admission checks. |
 | Invalid key, scope or context | Check the account, deployment, data environment and scope against a trusted record. Strict SDK denial prevents the business request; a server-side assertion rejection is a distinct response. |
 | `pagination_context_changed` or `invalid_cursor` | Stop the scan. Verify the active binding and start a fresh traversal if appropriate. Leave opaque cursor values unchanged. |

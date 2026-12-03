@@ -1,5 +1,8 @@
 # VAT Engine SDK for PHP
 
+[![Packagist branch: dev-main](https://badgen.net/static/Packagist/dev-main/blue)](https://packagist.org/packages/vat-engine/sdk)
+[![Packagist downloads](https://poser.pugx.org/vat-engine/sdk/downloads)](https://packagist.org/packages/vat-engine/sdk)
+
 Call the VAT Engine public CORE API from a server-side PHP application. The Direct SDK provides 55 typed operations across 14 modules for VAT information and calculations, committed supplies, and reporting. Durable Delivery is optional and covers committed supplies and their supported corrections.
 
 | Composer package | Qualified archive version | Purpose |
@@ -8,7 +11,7 @@ Call the VAT Engine public CORE API from a server-side PHP application. The Dire
 | `vat-engine/durable` | `0.1.0-alpha.2` | Immutable supply intents and supervised worker |
 | `vat-engine/durable-postgres` | `0.1.0-alpha.2` | Reference storage for the application's own database |
 
-Packagist publication is pending. Start with the [local Composer archive installation](https://github.com/VAT-Engine/sdk-php/blob/main/MD/GUIDE.md#install-from-local-archives). Verify the archive checksum supplied with your release candidate. Matching version labels alone do not identify archive bytes.
+[Packagist lists the Direct SDK](https://packagist.org/packages/vat-engine/sdk) as `dev-main`, a moving development branch for evaluation. Tagged releases and the optional packages are pending. To install a qualified build, follow the [local Composer archive installation](https://github.com/VAT-Engine/sdk-php/blob/main/MD/GUIDE.md#install-from-local-archives). Verify the archive checksum supplied with your release candidate. Matching version labels alone do not identify archive bytes.
 
 ## Quickstart
 
