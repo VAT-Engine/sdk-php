@@ -1,6 +1,6 @@
 # Contributing
 
-## Verify the foundation
+## Verify the SDK
 
 Use a security-patched x86-64 PHP 8.3–8.6 runtime. CI uses Composer 2.11.3. Install the pinned development dependencies and run the same checks as CI. The transport tests use ext-curl, ext-openssl, ext-zlib and the OpenSSL command-line tool to create disposable loopback TLS peers.
 
@@ -26,6 +26,7 @@ With the [pinned Python dependencies](contract/tools/requirements.txt) installed
 python3 -B contract/tools/contract.py verify
 python3 -B -m unittest discover -s contract/tools -v
 python3 -B scripts/generate.py --check
+python3 -B scripts/generate-core.py --check
 ```
 
 Regenerate with `python3 -B scripts/generate.py` and review the diff. The contract, fixtures and generator are available in a Git clone. GitHub's VCS dist ZIP and Composer ZIP are deliberately limited to the Direct package.
@@ -41,7 +42,14 @@ python3 -B scripts/check_distribution.py \
 
 Use a separate branch and PR for each accepted milestone. Start with the [implementation plan](MD/IMPLEMENTATION_PLAN.md) and [shared requirements](MD/SHARED_REQUIREMENTS.md). Report the exact tested revision, commands and evidence still required in the PR. Changes to the CORE pin, operation policy or economic semantics require explicit review.
 
-Run `git diff --check` and verify affected local links for documentation changes.
+Run `git diff --check`, verify affected documentation links and lint the [executable examples](examples/README.md).
+Exercise changed examples with an installed archive and synthetic data before review. Keep the generated
+CORE reference and the public guides consistent with the pinned method signatures.
+
+README, CHANGELOG, SECURITY and each optional package README are distribution inputs. If those
+files change, compare complete member inventories and hashes against the previously approved ZIPs.
+Build the replacement candidate twice and verify an offline installation. Record its own exact
+source and checksums for review. Keep historical archive identities unchanged.
 
 Build and test from the SDK checkout with pinned public inputs. Use synthetic fixtures and disposable services for local verification. Hosted writes require separate authorization. Keep workspace files, local agent instructions, private evidence and credentials outside tracked source and package archives.
 

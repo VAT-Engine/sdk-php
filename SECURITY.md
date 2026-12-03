@@ -1,7 +1,7 @@
 # Security
 
-Report suspected vulnerabilities privately. Use GitHub private vulnerability reporting where available, or contact the maintainers privately. Include the affected revision, PHP version and architecture, and a minimal synthetic example. Omit credentials, customer records, claim tokens and private operational evidence.
+Report suspected vulnerabilities privately through [GitHub private vulnerability reporting](https://github.com/VAT-Engine/sdk-php/security/advisories/new) or contact the maintainers privately. Identify the affected archive checksum or revision, PHP/SAPI and architecture, and provide a minimal synthetic example. Omit API keys, customer data, claim tokens and private evidence.
 
-Use the SDK in a trusted server process. Store API keys in server-side secret storage and assign the smallest scope required. Use the security-maintained PHP and Composer versions recorded for a qualified release. Treat raw API error details and downloaded data as potentially sensitive.
+Run the SDK server-side with the smallest required API-key scope. Verify the destination and tenant binding independently. Use a qualified transport with TLS peer and hostname verification, bounded requests and no automatic redirect handling. Treat server error detail and downloaded data as private and untrusted.
 
-See the [support proposal](MD/ARCHITECTURE.md) and the [project repository](https://github.com/VAT-Engine/sdk-php).
+Apply security updates using the [native runtime qualification procedure](https://github.com/VAT-Engine/sdk-php/blob/main/MD/NATIVE_RUNTIME_UPDATES.md). For optional Durable Delivery, restrict access to the application-owned queue, receipt records and backups. Verify outcomes independently before authorizing an ambiguous replay.
