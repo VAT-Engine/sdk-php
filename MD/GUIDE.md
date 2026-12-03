@@ -81,7 +81,7 @@ $client = new VatClient(
 
 The wire environment value `production` means operational **data**. The separately trusted base URL selects the deployment. `Environment::Sandbox` selects isolated sandbox data. Strict mode preflights authenticated operations and supplies `X-VAT-Expected-Context` automatically. The server independently checks that assertion before business handling. Never learn the intended binding from the untrusted candidate key, override the assertion, or use one deployment's credentials on another.
 
-Use the least scope permitted by the endpoint, for example read-only for eligible reads or full for committed supply. `rotateApiKey()` replaces the in-memory credential, subject to strict binding verification. `revokeApiKey()` clears it from that client. Use dashboard credential management for remote revocation. Agent onboarding explicitly starts registration, waits for account approval, claims with the private token and installs the key as a separate step. Neither claim tokens nor returned keys belong in logs.
+Use the least scope permitted by the endpoint, for example read-only for eligible reads or full for committed supply. `rotateApiKey()` installs a local candidate credential without authenticating it over the network. In strict mode the SDK verifies it against the enrolled binding before the next protected dispatch. `revokeApiKey()` clears it from that client. Use dashboard credential management for remote revocation. Agent onboarding explicitly starts registration, waits for account approval, claims with the private token and installs the key as a separate step. Neither claim tokens nor returned keys belong in logs.
 
 ## Types and financial precision
 
